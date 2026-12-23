@@ -96,7 +96,7 @@ def follow(context,submit,alive,log_error,settings):
             except Exception:
                 log_error();time.sleep(1)
     threading.Thread(target=capture,daemon=True).start()
-    bound=last=semantic=state=None;heartbeat=0;seq=0;history={};sent_full=set()
+    bound=last=semantic=state=None;last_seen=0;heartbeat=0;seq=0;history={};sent_full=set()
     while alive():
         if not queue:time.sleep(.035);continue
         try:
@@ -105,8 +105,10 @@ def follow(context,submit,alive,log_error,settings):
             current=context()
             if current not in (ctx,(gen,hw,rd+1)):continue
             if bound!=(gen,hw):
-                history={};sent_full.clear();bound=(gen,hw);watch=Watch();last=None;old=seq-1
-            if old and seq>old+1:submit(('overflow',gen,rd,seq-old-1,hw))
+                history={};sent_full.clear();bound=(gen,hw);watch=Watch();last=None;old=seq-1;last_seen=rd
+            # 丢掉的页可能跨回合，从上次处理到的回合起都算不全。
+            if old and seq>old+1:submit(('overflow',gen,rd,seq-old-1,hw,min(last_seen,rd)))
+            last_seen=rd
             if sig is None:
                 state='未展开';semantic=None;last=None
             elif last!=(ctx,sig):
@@ -157,7 +159,7 @@ def follow(context,submit,alive,log_error,settings):
 
 def close_gap(state,rd,kind,hits,mine,lines):
     # 两个连续标题之间的正文有可能已记过，重读无新增并不等于没有战报。
-    if kind!='双标题补尾' or rd not in state.get('missingRounds',[]) or not lines:return False
+    if kind!='双标题补尾' or not lines or not any(rd in state.get(k,[]) for k in ('missingRounds','overflowRounds')):return False
     if not (hits or mine):
         # 同回合有其他动作不足以说明本页可读，必须能与原记账动作对上。
         from 自动跟读 import Match,paired_lines,action_key
@@ -172,8 +174,10 @@ def close_gap(state,rd,kind,hits,mine,lines):
         if not any({action_key(e) for e in batch} &
                    {action_key(e) for e in team.get('events',[]) if e['r']==rd and e.get('note','').startswith('战况自动')}
                    for team,batch in zip(teams,parsed[:2])):return False
-    state['missingRounds']=[n for n in state['missingRounds'] if n!=rd]
-    state['logGap']=max([state.get('overflowRound',0)]+state['missingRounds'])
+    from 战术账本 import last_gap
+    for key in ('missingRounds','overflowRounds'):
+        if key in state:state[key]=[n for n in state[key] if n!=rd]
+    state['logGap']=last_gap(state)
     state['reportRound']=max(state.get('reportRound',0),rd)
     return True
 
@@ -193,6 +197,8 @@ def backfill(state,enemy,ours,lines,rd,stamp,titled=False):
         if team is None:items.clear();continue
         m.processed.update(t.processed)
         m.lastframes.update(t.lastframes)
+        # 同一轮的尾页接着往下比对，已换轮时不能盖掉新一轮的正文。
+        if m.page and m.page[0]==rd:m.page=t.page
         for e in items:e.update(ts=round(stamp,2),backfilled=True)
         team['events'].extend(items)
     if hits or mine:state['reportRecovered']=state.get('reportRecovered',0)+len(hits)+len(mine)

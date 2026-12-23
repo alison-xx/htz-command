@@ -87,6 +87,7 @@ class Match:
     def __init__(self):
         self.reads={};self.aliases={};self.hits=collections.Counter()
         self.processed=set();self.prev=set();self.recent={};self.stable={};self.lastframes={}
+        self.page=None
         self.pending_raise={};self.summons={};self.unknown=0;self.haslog=False;self.lastlog=0
     def preferred(self,i,old,nick):
         n=norm(nick);orig=norm(old)
@@ -116,10 +117,37 @@ class Match:
         self.aliases={k:v for k,v in self.aliases.items() if 0<=v<5}
         for i,name in self.summons.items():
             if list(self.summons.values()).count(name)==1 and name not in self.aliases:self.aliases[name]=i+5
+    def fresh(self,lines,rd):
+        """与本轮已读正文首尾相接后，返回确属新出现的行号。接不上就返回空集，按同屏条数去重。"""
+        keys=tuple(re.sub(r'[^0-9a-z一-龥ε]','',l.lower()) for l in lines)
+        _,old,broken=self.page if self.page and self.page[0]==rd else (rd,(),False)
+        if not keys:return set()
+        if not old:
+            self.page=rd,keys,False
+            return set()
+        def inside(part):return any(old[n:n+len(part)]==part for n in range(len(old)-len(part)+1))
+        # 首行可能被面板上缘截去前半句。
+        if inside(keys) or (len(keys)>2 and inside(keys[1:])):return set()
+        best=0
+        for skip in (0,1):
+            for n in range(min(len(old),len(keys)-skip),1,-1):
+                if old[-n:]!=keys[skip:skip+n]:continue
+                if skip and not (len(old)>n and keys[0] and old[-n-1].endswith(keys[0])):continue
+                best=max(best,skip+n);break
+        if not best:
+            self.page=rd,old+keys,True
+            return set()
+        # 手动回翻后再往下滚，前文一致的行仍是旧行。中间断过页时只比前一行，更保守。
+        span=2 if broken else 3
+        known={old[n:n+span] for n in range(len(old)-span+1)}
+        found={n for n in range(best,len(keys)) if n+1<span or keys[n+1-span:n+1] not in known}
+        self.page=rd,old+keys[best:],broken
+        return found
     def lines(self,lines,rd,blocked=()):
-        actions=[];others=[];counts=collections.Counter()
+        actions=[];others=[];counts=collections.Counter();shown=collections.Counter()
+        fresh=self.fresh(lines,rd)
         active={n:i for n,i in self.aliases.items() if i>=0 and n not in blocked}
-        for line in lines:
+        for row,line in enumerate(lines):
             confirm={i for i,r in self.pending_raise.items() if r<=rd}
             parsed=parse(line,active,rd,confirm)
             if not parsed:
@@ -128,9 +156,16 @@ class Match:
             for e in parsed:
                 key=action_key(e)
                 if e['k'] in ('用药','宠行动') and (rd,key,1) in self.processed:continue
-                counts[key]+=1
-                uid=(rd,key,counts[key])
-                if uid in self.processed or (rd-1,key,counts[key]) in self.processed and (key,counts[key]) in self.prev:continue
+                shown[key]+=1
+                if row in fresh:
+                    # 前一处已滚出屏幕，本屏只剩一条也不是重复。
+                    n=1
+                    while (rd,key,n) in self.processed:n+=1
+                    uid=(rd,key,n)
+                else:
+                    counts[key]+=1
+                    uid=(rd,key,counts[key])
+                    if uid in self.processed or (rd-1,key,counts[key]) in self.processed and (key,counts[key]) in self.prev:continue
                 self.processed.add(uid)
                 if e['k']=='拉起待核':self.pending_raise[e['i']]=rd
                 elif e['k'] in ('复活','倒地','本人行动','出宠','流派线索'):self.pending_raise.pop(e['i'],None)
@@ -144,7 +179,7 @@ class Match:
                     self.bind_summon(e)
                     active={n:i for n,i in self.aliases.items() if i>=0 and n not in blocked}
                 actions.append(e)
-        self.prev={(k,j+1) for k,n in counts.items() for j in range(n)}
+        self.prev={(k,j+1) for k,n in shown.items() for j in range(n)}
         return actions,others
     def floating(self,vals,rd):
         events=[];found=set(vals);now=time.monotonic()

@@ -24,6 +24,18 @@ def elapsed(e,r):
     if e.get('dur'):out+=(' 余%d轮'%(e['dur']-n) if n<e['dur'] else ' 已结束')
     if e.get('cd'):out+=(' R%d可再用'%(e['r']+e['cd']) if n<e['cd'] else ' 间隔已到')
     return out
+def missed(s):
+    """正文不全的回合。旧存档只留最后一个缺轮时，此前各轮一并存疑。"""
+    known=set(s.get('missingRounds',[]))|set(s.get('overflowRounds',[]))
+    for last in (s.get('logGap',0),s.get('overflowRound',0)):
+        if last and last not in known:known|=set(range(s.get('start',1),last+1))
+    return known
+def last_gap(s):
+    # overflowRound 只见于旧存档，无从得知其余漏页回合，不能补读解除。
+    return max([0,s.get('overflowRound',0),*s.get('missingRounds',[]),*s.get('overflowRounds',[])])
+def recent_gap(s):
+    """缺的是本轮或上一轮。派令要看这两轮的反制、法防、倒地和离场，更早的缺轮只影响估值。"""
+    return bool(s.get('logGap') and s['logGap']>=s['rd']-1)
 def rise_rage(e):
     return span(e.get('riseRage')) or ((40,75) if e.get('label')=='枯木逢春' else (0,0))
 def ordered_events(s):
@@ -83,14 +95,20 @@ def ordered_events(s):
                 ordered[at]=dict(up,v=e['v'],note='起身实回·'+e.get('note',''))
                 ordered[j]=dict(e,k='已合并')
         if k=='复活' and not e.get('v'):waiting[i]=j
+    holes=missed(s);fell={}
     for e in ordered:
         i=e['i'];k=e['k'];r=e['r']
         if k=='已合并':continue
+        # 倒地后隔着漏读的回合又亲自出手，说明在漏掉的正文里已被拉起。
+        acting=k in ('出宠','召回','本人行动','流派线索') or (k=='特技' and e.get('side','敌')=='敌') or (k=='用药' and not e.get('by') and '·宠' not in e.get('note',''))
+        if holes and acting and i in down and any(fell.get(i,r)<=n<r for n in holes):
+            down.discard(i);watch.pop(i,None)
+            yield dict(r=r,i=i,k='复活',v='',label=f'漏报期间起身·最迟R{r}',note='后续本人行动·未见实回',**({'ts':e['ts']} if e.get('ts') else {}))
         if k=='疑似拉起' and i in down:e=dict(e,k='复活',v='');k='复活'
         if k=='复活' and i in watch and watch[i]['r']==r:
             prev=watch[i]
             e=dict(e,label=e.get('label') or prev.get('label') or prev.get('drug','拉起'),riseRage=e.get('riseRage') or prev.get('riseRage'))
-        if k=='倒地':down.add(i);watch.pop(i,None)
+        if k=='倒地':down.add(i);fell[i]=r;watch.pop(i,None)
         if k=='拉起待核':watch[i]=e
         if k=='回血' and span(e.get('v','')) and span(e['v'])[0]>0:
             x=watch.get(i)
@@ -102,7 +120,7 @@ def ordered_events(s):
         if k=='伤害':watch.pop(i,None)
         if k=='校准' and 'hp' in e['values'] and e.get('note') not in ('自动先验','中途接入，高低界'):
             watch.pop(i,None)
-            if span(e['values']['hp'])==(0,0):down.add(i)
+            if span(e['values']['hp'])==(0,0):down.add(i);fell[i]=r
             else:down.discard(i)
         yield e
 def ledger(s):

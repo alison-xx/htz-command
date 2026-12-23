@@ -45,6 +45,8 @@ def single_gain(role,hit,cap,observed=()):
 def samples(s):
     """只有同一目标一次受击能解释整个变化时才入样。头像数值没有站位，不参加拟合。"""
     ours=s.get('ours',{});roles=ours.get('schools',[])
+    from 战术账本 import missed
+    holes=missed(s)
     groups=defaultdict(list);events=defaultdict(list)
     for e in ours.get('events',[]):
         if e['k'] in ('伤害','特技','加怒','减怒','用药','倒地','复活','回血','拉起待核','灵印消耗'):
@@ -53,11 +55,11 @@ def samples(s):
         if e.get('ts') and e['r']<=s['rd']:groups[e['r'],e['i']].append(e)
     ok=[]
     for (r,i),arr in groups.items():
-        if r<=s.get('logGap',0) or (r==s['rd'] and s.get('partial')):continue
+        if r in holes or (r==s['rd'] and s.get('partial')):continue
         if i>=len(roles) or roles[i]=='待辨':continue
         arr=sorted(arr,key=lambda q:q['ts'])
         nxt=groups.get((r+1,i),[])
-        if nxt and not (r+1==s['rd'] and s.get('partial')):
+        if nxt and r+1 not in holes and not (r+1==s['rd'] and s.get('partial')):
             arr=arr+[min(nxt,key=lambda z:z['ts'])]
         for l,u in zip(arr,arr[1:]):
             cross=u['r']!=r

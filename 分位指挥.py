@@ -1,5 +1,5 @@
 """按本场角色和可见事件派位。未知装备、速度、存活和技能冷却不作保证。"""
-from 战术账本 import ordered_events
+from 战术账本 import ordered_events,recent_gap
 from 面板估算 import infer
 from 自动战术 import pack
 def roles(team,r):
@@ -37,7 +37,8 @@ def assignments(s,rows,bars=None):
         return f'{i+1} {a[:10]} {role[i]}'.replace('  ',' ')
     heal=('普陀','无量','佛门');assist=('灵月','地府');seal=('封五庄','方寸','天魔','盘丝','高速天宫','封天宫')
     magic=('龙宫','魔王','鬼谷','魔天宫','风雷天宫');phys=('力五庄','天策','力天宫','万兽','无名','力天魔')
-    ally_events=list(ordered_events(dict(ours,rd=r,names=us,events=ours.get('events',[]))))
+    ally_events=list(ordered_events(dict(ours,rd=r,names=us,events=ours.get('events',[]),
+        **{k:s[k] for k in ('start','logGap','missingRounds','overflowRounds','overflowRound') if k in s})))
     q=[infer(s,i) for i in range(5)]
     events=list(ordered_events(s));recent=[e for e in events if e['r']>=r-1]
     seen=lambda label:any(e['k']=='特技' and e.get('side','敌')=='敌' and e.get('label')==label for e in recent)
@@ -46,7 +47,8 @@ def assignments(s,rows,bars=None):
     halted=seen('止戈') or seen('群体止戈')
     protect_seen=seen('守护') or seen('群体守护') or seen('莲心琉璃')
     boost=seen('激励') or seen('群体激励')
-    partial=bool(s.get('partial') or s.get('logGap'))
+    # 更早的缺轮由 infer 逐人标成弱估计，见到起身实回或校准后自行恢复。
+    partial=bool(s.get('partial') or recent_gap(s))
     down=[i for i in range(5) if q[i]['down'] or rows[i]['down'] or rows[i].get('pendingRaise')]
     live=[i for i in range(5) if i not in down and them[i] not in ('待辨','未知','')]
     from 怒装推断 import gear,cost,BASE
@@ -363,4 +365,5 @@ def assignments(s,rows,bars=None):
                     x['foe']=pet_focus[0] if pet_focus else None
                 for key in ('act','alt','pet','petAlt'):
                     x[key]=x[key].replace(mark,replacement)
+    if s.get('logGap') and not check:why+='；R'+str(s['logGap'])+'有漏报，带*估值只作参考'
     return dict(goal=goal,case=case,why=why,actions=actions,enemy=[title(s,them,i) for i in range(5)],round=r)

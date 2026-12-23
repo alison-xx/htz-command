@@ -1,5 +1,6 @@
 """供主面板与本机自检共用的战况摘要。"""
 import tkinter as tk
+from 战术账本 import recent_gap
 
 BG='#0b1320'
 CARD='#162539'
@@ -53,11 +54,11 @@ class Strip:
         if not following:status='手记模式',GOLD
         elif not active:status='等待读取战斗',DIM
         elif age>=6:status='画面过期 · 暂停派令',RED
-        elif state.get('partial') or state.get('logGap'):status='战报有缺 · 核实后行动',GOLD
+        elif state.get('partial') or recent_gap(state):status='战报有缺 · 核实后行动',GOLD
         elif not state.get('schools'):status='正在确认站位',GOLD
         elif report_age is None:status='等待首条战报',GOLD
         elif report_age>=15:status=f'正文已静止 {int(report_age)} 秒',GOLD
-        else:status=f'战报更新于 {int(report_age)} 秒前',MINT
+        else:status=f'战报更新于 {int(report_age)} 秒前'+(f" · R{state['logGap']} 漏" if state.get('logGap') else ''),MINT
         names=[len(t.get('actors',{})) for t in (state,state.get('ours',{}))]
         roster=('认人  敌 %d/5   我 %d/5'%tuple(names),MINT if names==[5,5] else DIM) if active else ('识别   双方各 5 人',DIM)
         done=sum(x['tag']=='已动' for x in jobs['actions']) if jobs else 0
