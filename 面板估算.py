@@ -39,9 +39,10 @@ def infer(s,i,_refined=None):
             rage=plus(rage,span(e['reduce']),(150,150),True)
         if e['i']!=i:continue
         v=span(e.get('v'))
+        if e.get('pairedName'):weakhp=weakrage=True
         if k=='加怒' and e.get('label')=='受击明文' and prior and v and rage[1]+v[1]<150 and not fall and not conflict:
             evidence.extend((prior,e))
-        prior=e if k=='伤害' and not fall and not conflict else None
+        prior=e if k=='伤害' and not e.get('pairedName') and not fall and not conflict else None
         if k=='校准' and e.get('note') not in AUTO:evidence.append(e)
         # 能亲自出手或召唤，证明在这个时点仍存活。仅在开场完整、未换命的情况下推下限。
         self_move=k in ('出宠','本人行动','流派线索','召回') or (k=='特技' and e.get('side','敌')=='敌') or (k=='用药' and not e.get('by'))
@@ -104,10 +105,10 @@ def infer(s,i,_refined=None):
                 hp=plus(hp,v,sub=True)
             if r==s['rd']:last_options={}
             if not e.get('noRage') and cap[0]>0 and not conflict:
-                inc,point=single_gain(role,v,cap,[a for a in samples if a['r']<r])
+                inc,point=single_gain(role,v,cap,[a for a in samples if a.get('endRound',a['r'])<r])
                 options=variants(v,cap,rate)
                 if r==s['rd']:last_options=options
-                if rate==80 and options and not any(z['r']<r and z.get('role')==role for z in samples):
+                if rate==80 and options and not any(z.get('endRound',z['r'])<r and z.get('role')==role for z in samples):
                     # 只排除震怒高档。保留门派样本和边界修正给出的低档。
                     inc=inc[0],max(inc[0],min(inc[1],max(x[1] for x in options.values())))
                 if r==s['rd'] and ref:extra+=min(point,inc[1],150-rage[0])

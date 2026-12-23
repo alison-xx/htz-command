@@ -2,7 +2,7 @@
 from 战术账本 import ledger,initial
 
 def assign_pets(ours,events,r,jobs,fallen,low,bars,target,ctl,point,burst,check,avoid,down,protected,gap):
-    def blank():return dict(types=set(),name='',busy=False,off=False,kid=False,proof=[],support=set())
+    def blank():return dict(seen=False,types=set(),name='',busy=False,off=False,kid=False,proof=[],support=set())
     pets=[blank() for _ in range(5)]
     pending=set()
     for e in events:
@@ -10,7 +10,7 @@ def assign_pets(ours,events,r,jobs,fallen,low,bars,target,ctl,point,burst,check,
         if gap and e['r']<=gap:continue
         if k in ('出宠','召回','孩子'):
             pets[j]=blank()
-            pets[j].update(name=e.get('petname',''),kid=k=='孩子',busy=e['r']==r,off=k=='召回')
+            pets[j].update(seen=True,name=e.get('petname',''),kid=k=='孩子',busy=e['r']==r,off=k=='召回')
         p=pets[j]
         if k=='宠离场':p['off']=True
         if k=='拉起待核':pending.add(j)
@@ -18,10 +18,12 @@ def assign_pets(ours,events,r,jobs,fallen,low,bars,target,ctl,point,burst,check,
         if k=='宠行动':
             if e.get('by') and p['name'] and e['by']!=p['name']:
                 pets[j]=p=blank()
+            p['seen']=True
             if e.get('by'):p['name']=e['by']
             p['types'].add(e['kind']);p['proof'].append(e['label'])
             if e['r']==r:p['busy']=True
         if k=='用药' and (e.get('by') or '·宠' in e.get('note','')):
+            p['seen']=True
             p['support'].add(e['r'])
             if e['r']==r:p['busy']=True
     roster=ledger(dict(initial(),**{**ours,'rd':r}))[0]
@@ -37,7 +39,7 @@ def assign_pets(ours,events,r,jobs,fallen,low,bars,target,ctl,point,burst,check,
                     '攻' if '攻' in t else '法' if '法' in t else '盾?' if '盾?' in t else
                     '药宠?' if len(p['support'])>=2 else '待辨')
     def can(i):
-        return not pets[i]['busy'] and tags[i] not in ('离场','孩子') and available(roster[i])
+        return pets[i]['seen'] and not pets[i]['busy'] and tags[i] not in ('离场','孩子') and available(roster[i])
     pool=sorted([j for j in range(5) if can(j)],key=lambda j:(tags[j] not in ('盾?','药宠?'),tags[j]!='待辨',j in fallen,j==point,j))
     def give(who,drug,condition,alt):
         if not pool:return
@@ -47,6 +49,12 @@ def assign_pets(ours,events,r,jobs,fallen,low,bars,target,ctl,point,burst,check,
     if not check or (gap and bars and low):
         for f in ([] if check else fallen):
             if f in pending:continue
+            life=[e['k'] for e in events if e['i']==f and r-1<=e['r']<=r and e['k'] in ('复活','倒地')]
+            if life[-2:]==['复活','倒地']:
+                for x in jobs:
+                    if '救我'+str(f+1) in x['act']:
+                        x.update(act='核尾速再救我'+str(f+1),alt='起后又倒，先压守尸位，安排接血再拉。')
+                continue
             assisted=any('救我'+str(f+1) in x['act'] for x in jobs)
             give(f,'九转', '人拉不了再' if assisted else '可拉则','确认无断魂且有人接血，人物能拉就不丢九转' if assisted else '确认无断魂且能接血')
         for f in low:
@@ -55,7 +63,7 @@ def assign_pets(ours,events,r,jobs,fallen,low,bars,target,ctl,point,burst,check,
             if not healed or bars[f]<=20:
                 give(f,'血还丹','奶慢才' if healed else '有药则','若治疗能先到或已回满则不丢药')
         if point is not None and point not in low and not fallen and not low and pool:
-            if tags[pool[0]] in ('盾?','药宠?') or len(pool)>=3:
+            if tags[pool[0]] in ('盾?','药宠?') and not any('解我'+str(point+1) in x['act'] for x in jobs):
                 give(point,'灵心丸','被封才','只有主攻被封且人物来不及解、宠快于主攻时才给药')
     for j,x in enumerate(jobs):
         p=pets[j];tag=tags[j];x['petType']={'攻':'攻宠','法':'法宠','盾?':'盾宠?'}.get(tag,tag)
@@ -69,7 +77,8 @@ def assign_pets(ours,events,r,jobs,fallen,low,bars,target,ctl,point,burst,check,
             continue
         tgt=ctl if down else target
         clear='清敌'+str(tgt+1)+'宠' if tgt is not None else '先核敌宠'
-        if tag=='离场':order='核实后补宠'
+        if tag=='离场':order='已离场，先救人' if j in fallen else '已离场，核余宠'
+        elif not p['seen']:order='在场待核'
         elif p['busy']:order='本轮已动或新出'
         elif check:order='核在场，先防御'
         elif tag=='孩子':order='按技能保人'

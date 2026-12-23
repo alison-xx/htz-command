@@ -53,10 +53,10 @@ def aggregate(data):
  for a in result:
   a['怒复读']=[[[x[0],x[1]] for i,x in enumerate(lst) if i+1<len(lst) and x[1]==lst[i+1][1] and lst[i+1][0]-x[0]<=16 and (not i or lst[i-1][1]!=x[1])] for lst in a.pop('values')]
  return result
-def scan(b):
+def scan(b,codec='avc'):
  d=info(b)[0];pages=[]
  for p in d.get('parts',[dict(cid=d['cid'],duration=d['duration'],page=1)]):
-  v=next(x for x in stream(b,p['cid'])['video'] if x['codecs'].startswith('avc') and x['id']==32)
+  v=next(x for x in stream(b,p['cid'])['video'] if x['codecs'].startswith(codec) and x['id']==32)
   data=[];anchor=None;t=0;last=-5
   with av.open(v['baseUrl'],options={'user_agent':ua,'referer':base+b+'/','rw_timeout':'18000000'}) as m:
    st=m.streams.video[0];st.thread_count=2;st.codec_context.skip_frame='NONKEY'
@@ -82,7 +82,9 @@ if __name__=='__main__':
  cv.setNumThreads(1);ocr=RapidOCR(intra_op_num_threads=1,inter_op_num_threads=1)
  pool=videos();q=priority+[b for b,d in pool.items() if '任剑' in d['title'] or '今年勇' in d['title']]+[b for b,d in pool.items() if grade(d['title']) in ('150排位','150跨服')]
  extra=['BV15ySAzCE5D','BV1PKss6kEfW','BV1u1Usz8ER4','BV1P9dfB2ENn','BV1BkwMzCEiP','BV1eYnV6SE1D']
- if '--extra' in sys.argv:q=extra
+ if '--wars' in sys.argv:
+  q=[b for b in pool if grade(pool[b]['title'])=='150排位']+[b for b in pool if grade(pool[b]['title'])=='服战']
+ elif '--extra' in sys.argv:q=extra
  else:
   ranks=[b for b in q if grade(pool[b]['title'])=='150排位']
   cross=[b for b in q if grade(pool[b]['title'])=='150跨服']
@@ -96,7 +98,11 @@ if __name__=='__main__':
   if (out/(b+'.json')).exists() and b not in redo:continue
   if (ROOT/'暂停研读.txt').exists():break
   try:
-   scan(b);failed=0
+   try:scan(b)
+   except (av.error.InvalidDataError,StopIteration):
+    print('切换同清晰度 HEVC',b,flush=True)
+    scan(b,'hvc')
+   failed=0
    if (ROOT/'战队档案.py').exists():
     import subprocess
     subprocess.run([sys.executable,'-X','utf8','战队档案.py'],creationflags=subprocess.CREATE_NO_WINDOW)

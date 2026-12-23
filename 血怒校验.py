@@ -82,7 +82,7 @@ def samples(s):
             batch=[e for e in same if l['ts']-.6<=e['ts']<=u['ts']+.6]
             if len(batch)!=1 or batch[0]['k']!='伤害' or batch[0].get('noRage'):continue
             hit=batch[0]
-            if hit['r']!=r:continue
+            if hit['r']!=r or hit.get('pairedName'):continue
             if cross and not times[change]-2<=hit['ts']<=times[change+1]+3:continue
             if not (l['ts']<hit['ts']<=u['ts']+.6) or not str(hit.get('v','')).isdigit():continue
             if not hit.get('note','').startswith('战况'):continue

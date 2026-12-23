@@ -73,5 +73,14 @@ def test():
     a,b=Match(),Match()
     for m in (a,b):m.bind_summon(dict(i=1,k='出宠',petname='鹿力'))
     assert not any(paired_lines(a,b,['鹿力使用了[雷光闪]'],3,{})[:2])
+    a,b=Match(),Match()
+    b.aliases={'鳄甲乙':2}
+    short='对鳐甲乙使用了[霹雳]，甲乙受到了644点伤害'
+    assert not paired_lines(a,b,['甲乙受到了737点伤害'],20,{})[1]
+    assert paired_lines(a,b,[short],24,{})[1][0]['pairedName']
+    assert not paired_lines(a,b,[short],24,{})[1]
+    a.bind_summon(dict(i=1,k='出宠',petname='小甲乙'))
+    assert not paired_lines(a,b,[short],26,{})[1]
+    assert [x['k'] for x in parse('队员甲恢复了500点气血，队员甲受到了800点伤害，队员甲增加了12点愤怒，队员甲减少了60点愤怒',{'队员甲':1},7)]==['回血','伤害','加怒','减怒']
     print('跨轮补记、去重、人员与宠物分工通过')
 if __name__=='__main__':test()

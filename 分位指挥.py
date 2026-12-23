@@ -145,7 +145,16 @@ def assignments(s,rows,bars=None):
         burst=False
     if burst and ctl==target and len(control)>1 and not danger:
         control=control[1:]+control[:1];ctl=control[0];lock=enemy(ctl)
-    backup=next((enemy(i)+'的宠' for i in focus if i!=target),'卡速宠')
+    # 爪印表示剩余携带量，不能证明当前宠物在场。重新召唤才解除离场标记。
+    absent=set()
+    for e in events:
+        if e['r']<=s.get('logGap',0):continue
+        if e['k'] in ('召回','宠离场'):absent.add(e['i'])
+        elif e['k'] in ('出宠','孩子','宠行动'):absent.discard(e['i'])
+    pet_focus=[i for i in focus if i not in absent]
+    if not burst and target in absent and pet_focus:
+        target=pet_focus[0];primary=enemy(target)
+    backup=next((enemy(i)+'的宠' for i in pet_focus if i!=target),'在场救援宠')
     reduction=next((j for j in range(5) if j not in fallen and us[j] in seal and ready(j,'绵里藏针')),None)
     prevent=next((j for j in range(5) if j not in fallen and us[j] in assist+seal+heal and ready(j,'天地护法') and not (j==reduction and danger)),None)
     guarded=any(e['k']=='特技' and e.get('side','敌')=='敌' and e.get('label')=='天地护法' and e['r']>=r-1 for e in ally_events)
@@ -328,4 +337,14 @@ def assignments(s,rows,bars=None):
             for j,x in enumerate(actions):
                 if x['petType']=='法宠' and x['pet'].startswith('避法防'):
                     x['petAlt']='先看反制落点，不能单点无保护的救援宠就防御。'
+    for i in absent:
+        # 仅改清宠指令，人物的封印与击杀目标不随之改变。
+        for mark in (enemy(i)+'的宠',enemy(i)+'宠','敌'+str(i+1)+'宠'):
+            replacement=enemy(pet_focus[0])+'的宠' if pet_focus else '在场救援宠'
+            goal=goal.replace(mark,replacement)
+            for x in actions:
+                if mark in x['act'] and x['tag']=='输出':
+                    x['foe']=pet_focus[0] if pet_focus else None
+                for key in ('act','alt','pet','petAlt'):
+                    x[key]=x[key].replace(mark,replacement)
     return dict(goal=goal,case=case,why=why,actions=actions,enemy=[title(s,them,i) for i in range(5)],round=r)

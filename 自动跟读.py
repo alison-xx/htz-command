@@ -47,8 +47,35 @@ def paired_lines(enemy,ally,lines,rd,state):
                 if e['k'] in ('出宠','孩子') and e.get('petname'):team[e['i']]=pet_key(e['petname'])
         groups.append(old|set(team.values()))
     blocked=groups[0]&groups[1]
+    # 同句目标名和受伤名相互印证。仅修受伤人，不扩展永久别名。
+    candidates={}
+    pets=set(enemy.summons.values())|set(ally.summons.values())
+    for side,team in enumerate(groups):
+        for n in team:
+            if len(n)>=2:candidates.setdefault(n[-2:],[]).append((side,n))
+    repaired=set()
+    def fix(m):
+        a,b=m[1],m[3]
+        if sorted((len(a),len(b)))!=[2,3] or a[-2:]!=b[-2:]:return m[0]
+        choices=candidates.get(a[-2:],[])
+        if len(choices)!=1:return m[0]
+        side,n=choices[0]
+        idx=(enemy,ally)[side].aliases.get(n,-1)
+        long=max((a,b),key=len)
+        if n in pets or len(n)!=3 or not 0<=idx<5 or b==n:return m[0]
+        if n!=long and {long[0],n[0]}!={'鳐','鳄'}:return m[0]
+        repaired.add((side,idx,m[4]))
+        return m[0][:m.start(3)-m.start()]+n
+    if candidates:
+        pair=re.compile(
+            r'(?:攻击|对|向)([一-龥]{2,3})([“”."．√vV,，:：]+|[“”."．√vV,，:：]*使用了?\[[一-龥]{2,10}\][,，]*)([一-龥]{2,3})(?=[.．√vV,，:：]*(?:受到|遭受)了?(\d+)点伤害)')
+        lines=[pair.sub(fix,line) for line in lines]
     actions,unknown=enemy.lines(lines,rd,blocked)
     mine,left=ally.lines(lines,rd,blocked)
+    for side,items in enumerate((actions,mine)):
+        for e in items:
+            if e['k']=='伤害' and (side,e['i'],e['v']) in repaired:
+                e.update(pairedName=True,via='目标与受伤名交叉')
     actors={n for m in (enemy,ally) for n,i in m.aliases.items() if i>=0 and n not in blocked}
     pending=unresolved_meds(state,lines,rd,actors)
     other=[u for u in unknown if u in left]

@@ -66,11 +66,14 @@ def parse(t,aliases,rd,confirm=()):
     def emit(idx,k,**kw):
         if idx is None:return
         out.append(dict(r=rd,i=idx%5,k=k,note='战况自动'+('·宠' if idx>=5 else ''),**kw))
+    changes=[]
     for pat,k in [(r'(?:受到|遭受)了?(\d{1,5})点伤害','伤害'),(r'(?:恢复|回复|增加)了?(\d{1,5})点气血','回血'),(r'(?:损失|减少|降低)了?(\d{1,3})点愤怒','减怒'),(r'(?:增加|恢复|获得)了?(\d{1,3})点愤怒','加怒')]:
-        for m in re.finditer(pat,t):
-            victim=who(t[:m.start()])
-            if victim is None and k=='回血' and t[:m.start()].endswith('又'):victim=who(t[:m.start()-1])
-            if victim is not None and victim<5 and 0<int(m[1])<=45000:emit(victim,k,v=m[1])
+        changes.extend((m.start(),k,m) for m in re.finditer(pat,t))
+    # 按原文顺序结算，避免先加到上限的血怒在扣除后被重新补回。
+    for _,k,m in sorted(changes,key=lambda x:x[0]):
+        victim=who(t[:m.start()])
+        if victim is None and k=='回血' and t[:m.start()].endswith('又'):victim=who(t[:m.start()-1])
+        if victim is not None and victim<5 and 0<int(m[1])<=45000:emit(victim,k,v=m[1])
     # 只认已绑定、无重名的召唤单位，人物技能不能作为宝宝证据。
     for move in re.finditer(r'(?:使用了?|施放了?|发动了?)\[?(蛇影狂袭|剑气四射|善恶有报|舍身一搏|惊雷|滚石|焚焰|雷动九天|水漫金山|地狱烈火|泰山压顶|高级盾气|盾气|高级坚守|坚守|高级援助|援助|高级保护|保护|高级连击|连击|雷光闪|冰封万里|烈火|水攻|雷击|落岩)(?:\]|$|[,。])',t):
         prefix=re.split(r'[,。]',t[:move.start()])[-1]
