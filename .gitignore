@@ -1,0 +1,20 @@
+# 仅跟踪明确选中的源文件、说明及识别资源
+/*
+!/.gitignore
+!/README.md
+!/requirements.txt
+!/*.py
+!/*.pyw
+!/CommandVoice.cs
+!/指挥席使用.md
+!/九人阵容.md
+!/*模板.html
+!/双队笔记.json
+!/面板样本.csv
+!/姿态样本.npz
+!/round_features.npz
+!/战报toggle.png
+!/战报opened.png
+!/侧栏定位.png
+*.local.*
+!/.gitattributes

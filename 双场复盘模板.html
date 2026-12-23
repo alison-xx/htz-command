@@ -1,0 +1,50 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>双场复盘 · 幻唐志指挥席</title>
+<style>
+*{box-sizing:border-box}body{background:#0b151f;color:#ecf4ff;margin:0 auto;max-width:1320px;padding:27px;font:15px/1.68 'Microsoft YaHei UI',sans-serif;font-variant-numeric:tabular-nums}a{color:#62dfc4;text-underline-offset:4px}header,nav,.flex{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}b,strong{color:#69e4c7}h1,h2,h3,p{margin:0}h1{font-size:30px}h2{font-size:20px}h3{font-size:16px}p{margin:6px 0;color:#b5cada}nav{margin:18px 0 10px}section,article{border-radius:12px;border:1px solid #29404d;background:#122330;padding:18px;margin-bottom:14px}button,select{font:inherit;color:#d1e2ee;background:#1a3040;border:1px solid #33505e;padding:6px 12px;border-radius:6px;cursor:pointer}button:hover,a:hover{color:white;border-color:#5edfc0}.sel{color:#0c2225!important;background:#60ddc1;border-color:#60ddc1;font-weight:700}
+#turns{display:grid;grid-template-columns:repeat(auto-fit,minmax(33px,1fr));gap:5px;margin:12px 0}#turns button{padding:3px 0}#turns .mark{border-bottom:3px solid #ffc666}small,.muted{font-size:13px;color:#9bb5c7}#issue,.gold{color:#ffd282}#issue{font-size:16px;margin:5px 0 13px}table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:14px}td,th{text-align:center;padding:7px 8px;border-bottom:1px solid #29404d}td:first-child,th:first-child,td:last-child{text-align:left}th{color:#a8c3d3;font-weight:400}td:nth-child(6){color:#74e7d0}td:nth-child(7){color:#ffcf78}td:last-child{color:#afc5d4;font-size:13px}tr:hover{background:#193b47}.grid{display:grid;grid-template-columns:1.2fr 1fr;gap:14px}img{display:block;width:100%;border-radius:6px;margin-top:10px}.grid>*{min-width:0}article p+p{margin-top:14px}h3{margin-top:10px}summary{cursor:pointer;color:#71dbc1}details{margin-top:12px}#yy{white-space:pre-line}#frame{margin-left:auto}#tip{font-size:17px;color:#65e4c5}#old{color:#98aebe}footer{margin:10px 0 32px;color:#a8bfd1} @media(max-width:930px){body{padding:12px}.grid{grid-template-columns:1fr}section,article{padding:12px}}
+</style><header><div><b>幻唐志　/　常规服 150　·　5v5</b><h1>双场复盘</h1></div><div>12 月 22 日　 ·　 53 回合　 ·　 <a href="../实战研究/有树研读.html">有树研读 ↗</a>　 ·　 <a href="../实战研究/实战笔记.html">血怒对照 ↗</a>　 ·　 <a href="逐轮明细.csv">逐轮明细 ↗</a></div></header>
+<nav><button id="one" onclick="show(1,18)">第一场　22:33　龙飞对龙飞</button><button id="two" onclick="show(2,18)">第二场　23:18　鸟翔对虎翼</button><small>方向键切回合　·　金线标出重点</small></nav>
+<section><div class="flex"><h2 id="now"></h2><small id="quality"></small></div><div id="turns"></div><div id="issue"></div>
+<div style="overflow:auto"><table><thead><tr id="cols"></tr></thead><tbody id="matrix"></tbody></table></div>
+<p id="drugs"></p><div class="muted">回合内最后一次可见记录。净扣为已见伤害减实回，负数代表净回。药格按每人 10 格起算。横线表示没读到，星号表示依据不全。受击＋仅指本回合估计增量。</div></section>
+<div class="grid"><article><div class="flex"><h2>战况画面</h2><select id="frame" onchange="photo()" aria-label="战况帧"></select></div><a id="full" target="_blank"><img id="pic" alt="当前回合战况截图"></a><p id="order" class="muted"></p></article>
+<article><b>复盘建议　/　基于本轮结束时的账面</b><p id="tip"></p><h3>原指挥席记录</h3><p id="old"></p><h3>YY 转写片段</h3><p id="yy"></p><small>原转写存在错字，多人混音未区分发言者。原建议产生在回合初，新建议使用了本轮后续信息。</small><p><a id="ledger">本场复核账 ↗</a>　<a id="raw">原账 ↗</a>　<a id="sheet">宠物对照 ↗</a></p></article></div>
+<section><h2>先核对这三笔</h2>
+<p><b>第一场 · 2 号力五庄</b>　R17 倒地，R18 九转后观察到 1018，另两笔 1470、2815，合计 5303。R19 又见回血 3236、伤害 1811，按力五庄样本满血 6886～7882 封顶后，剩余估计 5075～6071。过量治疗和遗漏的伤害都会影响这个范围。</p>
+<p><b>第一场 · 3 号普陀</b>　R18 末暂按对方反馈 68 怒校准。拿掉反馈后为 25～150，旧显示的 150 只是上界。R13 和 R24 的莲心琉璃耗怒没读到。R11、R19 魔王的五雷连诛按常见 64～80 扣怒。己方普陀 R20 受击 1297 时实读从 44 到 56，后续到 76 有火风铃，不能合成一次受击加 32。此样本只放宽相邻区间。</p>
+<p><b>药格</b>　第一场原 14 笔，保留原归属 10 笔，R18～20 四笔鹿力用药撤回到待核。第二场原已归属 6 笔，R18 补入 2 号翼龙血还丹，R19 鹿力九转按出手顺序推定 5 号。R21、23 的还灵散待核。R23 末 4 号宠物栏已空，R24 仅 5 号可见鹿力，补一笔血还丹给 5 号（推定）。R17 仅见九转目标，不另扣施药人。只看已归属的用药，第二场 1～5 号余格上限依次为 9、7、8、10、8。</p>
+<p>第一场依据保存的事件账与录像，早期逐屏原文不齐。第二场有 <a href="../战报校对片段-2026-12-22T231822.txt">R18～19 片段</a> 和 <a href="../战报-2026-12-22T231822.jsonl">R19 中段起 260 屏战报</a>。随回合保留最后可见状态，战况页名字消失、图标遮字或页面空白都不能单独判定死亡。后段缺页时只能参考最近一次已知信息。</p></section>
+<div class="grid"><article><h2>看号先分流派</h2><p>从<a href="https://wwv.swwliuliu.com/">交易站公开挂牌</a>筛查人物面板，取图示等级 150 的 69 张。挂牌等级可能更高。按攻击、灵力和速度推测倾向，无法核实配装、变身、临时符和对手真实血量。</p>
+<p>新样本中，魔王 13 张为 7063～8820 血，普陀 6 张为 9388～12682 血。天宫差异更大，4 张法系倾向为 6662～8407，4 张高速倾向为 10732～12230。遇到混合门派先看技能和出手。指挥席合并旧档，按公开编号去重。</p>
+<p>25 个挂牌共 50 张宠物面板。8 张法术倾向中位血量 3854，3 张高速倾向为 6025～7084 血、速度 1167～1371。高速宠要先看它是否卡在输出前后，再决定能否一轮清掉。19 张未分型，样本无法代表全服。</p>
+<a href="人物面板.csv">人物面板与来源</a>　<a href="宠物面板.csv">宠物面板与来源</a></article>
+<article><h2>解说中的决策顺序</h2><p>首批 170 份转写里，按标题筛到 92 份 150 级候选。重点整理排位、跨服和指挥 45 份。同一段可命中多个主题。定位用转写检索，发言和操作以原片为准。</p>
+<p>开场先<a href="https://www.bilibili.com/video/BV1d6YD69EYp/?t=120">留怒防封</a>。决定点杀前，算上<a href="https://www.bilibili.com/video/BV1d6YD69EYp/?t=864">卡速药</a>和<a href="https://www.bilibili.com/video/BV1dQczeeEtC/?t=216">点杀失败送怒</a>的代价。对面喝酒，再确认速度和<a href="https://www.bilibili.com/video/BV1D3V66PEgh/?t=744">是否能先减怒</a>。</p>
+<p>倒地后看施药宠、复活技能和下一手补血。注意<a href="https://www.bilibili.com/video/BV1vGG763EZG/?t=600">枯木回怒</a>。双方压药时再比较<a href="https://www.bilibili.com/video/BV13MRmBRE7p/?t=192">留孩子续航</a>与提前出孩子解压的收益。</p><a href="解说定位.csv">解说时间索引 ↗</a></article></div>
+<section><h2>规则依据与适用范围</h2><p><a href="https://htz.duoyi.com/news/news_28108.shtm">装备特效</a>会改变耗怒与受击增怒。<a href="https://htz.duoyi.com/news/news_31655.shtm">普陀星穹</a>、<a href="https://news.17173.com/content/06182025/192403447.shtml">调整前瞻</a>及<a href="https://htz.duoyi.com/news/news_34867.shtm">魔王流派</a>表明技能实耗受版本和配置影响。<a href="https://htz.duoyi.com/diy/newcont/2025/dntg/">绵里藏针</a>施法耗怒与目标掉怒分开记。</p>
+<p><a href="https://htz.duoyi.com/news/news_28147.shtm">药品说明</a>与<a href="https://htz.duoyi.com/news/news_28508.shtm">药品调整</a>用于区分回血、伤势和复活。普通复起按队伍规则从 0 怒续算。<a href="https://htz.duoyi.com/diy/newcont/2024/lingyue/">枯木逢春</a>有回怒效果，结合<a href="https://sw.yzz.cn/focus/202506-1747139.shtml">赤霄变体资料</a>暂列 40～75，实读优先。样本区间和历史攻略都不是当前敌方的实测属性。</p></section>
+<script>
+const data=__DATA__, at=id=>document.getElementById(id);
+const key=[
+{7:'5 号仙兽翼龙用灵心丸。打封辅时同时看谁能解封和救人，不能只盯人物累计净扣。',9:'5 号娑罗双起身，没看到第一笔回量。此处不能沿用倒地前的血量。',13:'3 号普陀施放莲心琉璃，耗怒未读到。留意下一轮的受击增怒。',14:'4 号小魔头前后数次用药，YY 提到清灵月孩子。行动前先核对它有没有换掉。',16:'4 号灵月使用天地护法。法系先核对护法图标，物理找救援宠。',17:'2 号受击合计 7346，结合下轮九转反推倒地。先安排守尸，再决定是否分火。',18:'2 号起身后见三笔回血，按 5303 续算。3 号普陀 68 怒是对方反馈。鹿力换宠时点接近用药，暂不扣格。',19:'鹿力血还丹和还灵散原来都扣给 2 号。同名且同轮两笔，不能照原账认定同一主人。',20:'鹿力还灵散仍有重名。己方普陀 44 → 56 → 76，最后 20 单列。',21:'5 号连续四段受伤合计 12711，下一轮出现回魂甘露。优先防拉起，不能因伤害高直接报满怒。',22:'5 号回魂甘露，首笔回量未见。后来受击后再回的 592 不能当成起身血量。',24:'3 号再次施放莲心琉璃。R18 的反馈仍能作起点，但本次消耗没有实读。',26:'部分人物已不在战况表。缺行不等于倒地，表中数字只代表旧账最后记录。',27:'尾局战况表缺行，禁止用最后一次净扣外推胜负。'},
+{4:'2 号在回合中倒地，随后画面确认站起。回合末状态无法代表整轮。',5:'2 号再倒。伤害和倒地按顺序处理，起身不会把前一条命的净扣再减一次。',9:'最迟本轮确认 2 号站立，无法恢复漏读的实际起身时间。',10:'2 号穿云斩提供力五庄线索。5 号的小魔头结合 155 门派卡判断为孩子。',17:'见对 2 号九转的记录，施药者不明。不能直接从 2 号自己身上扣药。',18:'战报 23:43:35，仙兽翼龙给 4 号莉娜回 2431。录像里翼龙跟在 2 号名下，补扣 2 号一格。',19:'5 号鹿力在另一只鹿力召出之前使用九转。2 号随后召唤紫金炉。3 号绵里藏针的消耗与目标减怒分开。',20:'银角与紫金炉分别给 3 号、2 号九转，随后有本人行动。未见实回，不能直接报满血。',21:'天蓬济生丸给 3 号回 1781，治疗伤势 748 排除。两只鹿力同场，还灵散回蓝 5250 不计回血。',22:'2 号紫金炉再用九转。先记药格，下一轮见本人行动再确认起身。',23:'鹿力给 5 号回蓝 4165。回合初 4、5 号都有鹿力，后段 4 号宠物栏清空。',24:'23:53:20 鹿力血还丹给 5 号实回 2431。仅见 5 号鹿力，按画面推定归属。',25:'3 号虎子给 2 号用九转。尚未看到回量，此时不能直接报 2 号站起。',26:'2 号亲自施放星月破云，支持 R25 已起身。受击 1870，按当前满血样本估怒 24～38，血量仅可给出参考上限。'}];
+let n=1,r=18;
+for(const label of ['号位','受伤','实回','净扣','累计净扣','估血','估怒','余格','宝宝','孩子','技能','依据']){const th=document.createElement('th');th.textContent=label;at('cols').append(th)}
+function photo(){const url='录像'+n+'/'+at('frame').value;at('pic').src=url;at('full').href=url}
+function show(m,i){
+ n=m;r=Math.max(1,Math.min(i,data[n-1].length));const d=data[n-1][r-1], marks=key[n-1];
+ at('one').className=n===1?'sel':'';at('two').className=n===2?'sel':'';
+ at('now').textContent='第 '+r+' 回合';at('quality').textContent=(n===1?'事件账与录像':r<18?'早段战报有缺失':r<20?'战报片段与录像':r===26?'尾局可能不完整':'逐屏战报与录像')+'　·　'+d.pics.length+' 帧战况';
+ at('turns').replaceChildren();data[n-1].forEach((v,j)=>{let b=document.createElement('button');b.textContent=j+1;b.className=(marks[j+1]?'mark ':'')+(r===j+1?'sel':'');b.onclick=()=>show(n,j+1);at('turns').append(b)});
+ at('issue').textContent=marks[r]||'先看本轮净扣，再检查药品、技能与宠物变化。';
+ at('matrix').replaceChildren();for(const row of d.rows){let tr=at('matrix').insertRow();for(const v of row)tr.insertCell().textContent=v}
+ at('drugs').textContent=d.meds.length?'本轮药品　'+d.meds.join('　/　'):'本轮未记到新用药，不能据此断定无人用药。';
+ at('tip').textContent=marks[r]&&n===1&&r>=26?'尾局缺行，暂停按旧数据指定目标。':d.tip;
+ at('old').textContent=d.old;at('yy').textContent=d.yy.join('\n')||'这一轮没有可用的转写片段。';
+ at('frame').replaceChildren();d.pics.forEach((p,j)=>at('frame').add(new Option(j===0?'首个可见画面':j===d.pics.length-1?'最后可见画面':'变化 '+j,p)));photo();
+ at('order').textContent='录像中敌方从上往下对应指挥席 '+(n===1?'3、4、1、5、2':'2、5、3、4、1')+' 号。点图放大。';
+ at('raw').href='原账/第'+(n===1?'一':'二')+'场.json';at('ledger').href='复核账'+n+'.json';at('sheet').href='录像'+n+'/逐回合宠物.png';
+}
+document.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT')return;if(e.key==='ArrowRight'||e.key==='ArrowLeft')show(n,r+(e.key==='ArrowRight'?1:-1))});
+show(1,18)
+</script></html>
