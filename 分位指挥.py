@@ -14,6 +14,22 @@ def roles(team,r):
             hits=[e for e in clues if e.get('label')=='穿云斩' and e['role']=='力五庄']
             if len({e['r'] for e in hits})>=2:result[j]='力五庄'
     return result
+def current_rage(s,i):
+    # 角色与读数同位，且之后没有影响人物愤怒的事件，才参与派令。
+    r=s['rd'];ours=s.get('ours') or {}
+    value=s.get('shift',{}).get(str(r),{}).get(str(i))
+    if type(value)!=int or not 0<=value<=150:return None
+    last=next((e for e in reversed(s.get('shiftReadings',[])) if e['r']==r and e['i']==i),None)
+    if last and (last.get('rage')!=value or not last.get('actor')
+                 or last.get('actor')!=ours.get('actors',{}).get(str(i))):return None
+    for e in ours.get('events',[]):
+        if e['r']!=r or e['i']!=i:continue
+        if not last:return None
+        if e['k']=='用药' and (e.get('by') or '·宠' in e.get('note','')):continue
+        if e['k'] in ('倒地','拉起待核','复活','特技','加怒','减怒','用药','伤害','灵印消耗'):
+            if not e.get('ts') or not last.get('ts') or e['ts']>=last['ts']:return None
+    return value
+
 def assignments(s,rows,bars=None):
     r=s['rd'];ours=s.get('ours') or {};us=roles(ours,r);them=roles(s,r)
     def title(team,role,i):
@@ -97,17 +113,8 @@ def assignments(s,rows,bars=None):
     seen_skills=[set() for i in range(5)]
     for e in ally_events:
         if e['k']=='特技' and e.get('side','敌')=='敌' and 0<=e['i']<5:seen_skills[e['i']].add(e['label'])
-    anger=s.get('shift',{}).get(str(r),{})
     def resource(i):
-        value=anger.get(str(i))
-        if type(value)!=int or not 0<=value<=150:return None
-        readings=[e for e in s.get('shiftReadings',[]) if e['r']==r and e['i']==i]
-        if readings:
-            last=readings[-1]
-            if last.get('rage')!=value or not last.get('actor') or last.get('actor')!=ours.get('actors',{}).get(str(i)):return None
-            if any(e['r']==r and e['i']==i and e['k'] in ('倒地','复活','特技','加怒','减怒','用药','伤害') and (not e.get('ts') or not last.get('ts') or e['ts']>last['ts']) for e in ally_events):return None
-        elif any(e['r']==r and e['i']==i for e in ally_events):return None
-        return value
+        return current_rage(s,i)
     def ready(i,skill):
         if i in unavailable or skill not in seen_skills[i] or resource(i) is None:return False
         if any(e['r']==r and e['i']==i and e['k'] in ('复活','特技','本人行动','出宠') for e in ally_events):return False
