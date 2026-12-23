@@ -21,7 +21,7 @@ def at_round(source, rd):
             team['names'] = roles(team, rd)
     for key in ('shiftReadings','rageSamples','barHistory','unassignedMeds'):
         state[key] = [e for e in state.get(key,[]) if e.get('endRound',e['r'])<=rd]
-    for key in ('shift','calls','positionCalls','firstPositionCalls','yyRounds','portrait'):
+    for key in ('shift','calls','positionCalls','firstPositionCalls','modelCalls','yyRounds','portrait'):
         state[key] = {k:v for k,v in state.get(key,{}).items() if int(k)<=rd}
     if rd < source['rd']:
         gap = state.get('logGap',0)
@@ -130,6 +130,11 @@ def replay(parent,folder,live):
                     put(calls.get('why',''),'info')
                     for x in calls['actions']:
                         put(x['title']+'    '+x['act']+'    /    '+x.get('petType','宠物')+'  '+x.get('pet','未记录'))
+                model=s.get('modelCalls',{}).get(rd)
+                if model:
+                    put(f"{model['provider']}  ·  回合内建议  ·  {model['seconds']} 秒   "+model['goal'],'title')
+                    put(model['why']+'  ·  '+model['backup'],'info')
+                    for i in range(1,6):put(f'我{i}  '+model[f'slot{i}'])
             elif t=='YY 转写':
                 for msg in s['yyRounds'].get(rd,[]):put(msg)
             else:

@@ -1079,6 +1079,7 @@ def close():
     store()
     if not journal.flush():
         if not messagebox.askyesno('存档尚未写入','本机写入失败，后台仍在重试。仍要关闭并放弃最后的未保存改动吗？',parent=root):return
+    advisor.live.clear('已关闭')
     running=False;active=False;vqueue.put(None)
     try:handoff()
     finally:journal.close();root.destroy()
@@ -1109,6 +1110,8 @@ alert_label=label(root,textvariable=alert,fg=Y,bg='#222e37',size=9,bold=True,anc
 copy_btn=button(banner,'复制口令',lambda:copy_calls())
 copy_btn.pack(side='right',padx=3)
 msg=left(label(banner,textvariable=recent,fg=F,bg=D,anchor='w',size=10,bold=True,wraplength=820))
+from 推演面板 import Advisor
+advisor=Advisor(root,LOG/'模型设置.json',pop,button,label,bar)
 transcript_cache={}
 def command_log():
     if 'schools' not in s:return {}
@@ -1400,6 +1403,14 @@ def heartbeat():
             stale=True;previous=None;paint()
         lag=max(0,time.time()-s['lastReportTs']) if s.get('lastReportTs') else None
         strip.update(s,active,following,age,lag,journal,results.qsize(),cached_team[1] if cached_team else None)
+        try:
+            advisor.tick(s,session,last_h,active and following and not stale and age<6,cached_team,pin,store)
+        except Exception:
+            advisor.enabled=False
+            advisor.live.clear('分析暂停')
+            advisor.render(pin)
+            info.set('模型分析已暂停，检查模型设置 · 本地指挥继续')
+            error()
         copy_btn.config(state='normal' if cached_team and active and following and not stale else 'disabled')
     finally:
         if running:root.after(500,heartbeat)
