@@ -9,7 +9,7 @@ from 角色样本 import SAMPLES,MIXED,bounds
 from 战术账本 import span,fmt,plus
 AUTO=('自动先验','中途接入，高低界')
 
-def infer(s,i,_refined=None):
+def infer(s,i,_refined=None,*,trace=None):
     role=s['names'][i]
     if role not in SAMPLES:role=s.get('schools',s['names'])[i]
     caps=SAMPLES.get(role,[])
@@ -32,13 +32,20 @@ def infer(s,i,_refined=None):
     events=list(ordered_events(s))
     rate,hint=gear(events,i,role)
     last_options={};evidence=[];spend=None;prior=None;lotus=[];audit=None
+    # 明细与主表共用一次推算。存活或血怒联动触发重算时，只保留最终轨迹。
+    if trace is not None:trace.clear()
+    def record(event,reason):
+        if trace is not None:
+            trace.append(dict(event=event,hp=hp,rage=rage,reason=reason,down=fall,conflict=conflict))
     for event_idx,e in enumerate(events):
         r=e['r'];k=e['k']
         if r<=gap and not (r==gap and k in ('倒地','复活','校准')):continue
         if k=='特技' and e.get('target')==i and e.get('reduce'):
             rage=plus(rage,span(e['reduce']),(150,150),True)
+            if e['i']!=i:record(e,'受到减怒')
         if e['i']!=i:continue
         v=span(e.get('v'))
+        before=(hp,rage)
         if e.get('pairedName'):weakhp=weakrage=True
         if k=='加怒' and e.get('label')=='受击明文' and prior and v and rage[1]+v[1]<150 and not fall and not conflict:
             evidence.extend((prior,e))
@@ -63,18 +70,25 @@ def infer(s,i,_refined=None):
             vals=e.get('values',{})
             if span(vals.get('cap')):
                 cap=span(vals['cap']);ref=round(sum(cap)/2)
+                if 'hp' not in vals:hp=plus(hp,(0,0),cap)
+            if 'hp' in vals and not span(vals['hp']):
+                hp=(0,cap[1]);loss=None;weakhp=True;source='气血已清除';fall=conflict=False
             if span(vals.get('hp')):
                 loss=None;hp=span(vals['hp'])
                 cap=(max(cap[0],hp[0]),max(cap[1],hp[1]))
                 if ref is not None:ref=max(ref,cap[0])
                 weakhp=False;conflict=False;source='实测校准'
                 fall=hp==(0,0)
+            if 'rage' in vals and not span(vals['rage']):
+                rage=(0,150);weakrage=True;basis='怒气已清除';extra=0;lotus=[]
             if span(vals.get('rage')):
                 if lotus and not _refined and not missing:
                     rr=infer(dict(s,rd=r,events=events[:event_idx]),i,((0,0),-1))
                     audit=dict(r=r,before=rr['rage'],observed=span(vals['rage']),trial=rr.get('trial'))
                 lotus=[]
                 extra=0;rage=span(vals['rage']);weakrage=False;basis='对手反馈' if e.get('note','').startswith('对手反馈') else '实测校准'
+            if fall:
+                rage=(0,0);basis=source='倒地';extra=0;lotus=[]
         elif k=='倒地':
             lotus=[];last_options={};loss=None;extra=0;hp=rage=(0,0);fall=True;weakhp=weakrage=False
             source=basis='倒地';conflict=False
@@ -92,7 +106,9 @@ def infer(s,i,_refined=None):
                 rage=rise_rage(e);basis='枯木回怒范围';weakrage=True
             else:
                 rage=(0,0);basis='起身重算';weakrage=not v or '推定' in e.get('label','')
-        elif fall:continue
+        elif fall:
+            if k=='拉起待核':record(e,'等待起身证据')
+            continue
         elif k=='伤害' and v:
             if loss is not None:loss+=v[0]
             if v[0]>hp[1]:
@@ -148,15 +164,29 @@ def infer(s,i,_refined=None):
                 if v[0]!=v[1]:weakrage=True;basis='耗怒按区间'
                 if e.get('actualCost'):basis='耗怒实读'
                 elif e.get('uncertainCost'):weakrage=True;basis='反制耗怒待核' if e.get('label')=='法术反制' else '天魔减耗待核'
+        if trace is not None and (before!=(hp,rage) or k in ('倒地','复活','特技','拉起待核','伤害','回血','加怒','减怒')):
+            reason={'伤害':'另计明文加怒' if e.get('noRage') else '受击估怒',
+                    '回血':'受满血上限约束','复活':basis,'倒地':'本次生命结束',
+                    '加怒':'明文加怒','减怒':'明文减怒','校准':'校准值',
+                    '拉起待核':'等待起身证据'}.get(k,basis)
+            if k=='特技' and spend:
+                reason=('实耗 ' if spend['actual'] else '估耗 ')+fmt(spend['value']) if spend['value'] else '耗怒未知'
+            if conflict:reason=source
+            if e.get('pairedName'):reason+=' · 姓名交叉'
+            if e.get('backfilled'):reason+=' · 补记'
+            if '飘字' in e.get('note',''):reason+=' · 飘字'
+            record(e,reason)
     # 存活证明抬高满血下界后，用一致的满血区间重算之前各击，避免把先前虚高的增怒一直累加。
     if not _refined and source=='存活校验' and not (missing or conflict or fall or life or s.get('partial') or lotus or audit) and not any(e['k']=='校准' for e in evidence):
         if cap[0]>bounds(role)[0] and not evidence:
-            return infer(s,i,(cap,0))
+            return infer(s,i,(cap,0),trace=trace)
     if not _refined and evidence and not (missing or conflict or fall or s.get('partial')):
         fit=linked_cap(evidence,i,bounds(role),rate,gap)
         if fit[1] and fit[0][1]>=cap[0] and not any(e['k']=='校准' and e.get('values',{}).get('hp') for e in evidence):
-            checked=infer(s,i,fit)
+            fitted=[] if trace is not None else None
+            checked=infer(s,i,fit,trace=fitted)
             if not checked['conflict'] and checked['hp'][1]>=hp[0] and checked['down']==fall and (fall or checked['hp'][1]>0):
+                if trace is not None:trace[:]=fitted
                 return checked
     if _refined and not trial_run and source in ('混合流派','面板样本'):source='血怒交叉估算' if _refined[1] else '存活校验'
     if s.get('partial'):weakhp=weakrage=True

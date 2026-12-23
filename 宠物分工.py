@@ -51,9 +51,6 @@ def assign_pets(ours,events,r,jobs,fallen,low,bars,target,ctl,point,burst,check,
             if f in pending:continue
             life=[e['k'] for e in events if e['i']==f and r-1<=e['r']<=r and e['k'] in ('复活','倒地')]
             if life[-2:]==['复活','倒地']:
-                for x in jobs:
-                    if '救我'+str(f+1) in x['act']:
-                        x.update(act='核尾速再救我'+str(f+1),alt='起后又倒，先压守尸位，安排接血再拉。')
                 continue
             assisted=any('救我'+str(f+1) in x['act'] for x in jobs)
             give(f,'九转', '人拉不了再' if assisted else '可拉则','确认无断魂且有人接血，人物能拉就不丢九转' if assisted else '确认无断魂且能接血')

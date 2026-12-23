@@ -20,7 +20,7 @@ def at_round(source, rd):
         if team is state and 'schools' in team:
             team['names'] = roles(team, rd)
     for key in ('shiftReadings','rageSamples','barHistory','unassignedMeds'):
-        state[key] = [e for e in state.get(key,[]) if e['r']<=rd]
+        state[key] = [e for e in state.get(key,[]) if e.get('endRound',e['r'])<=rd]
     for key in ('shift','calls','positionCalls','firstPositionCalls','yyRounds','portrait'):
         state[key] = {k:v for k,v in state.get(key,{}).items() if int(k)<=rd}
     if rd < source['rd']:

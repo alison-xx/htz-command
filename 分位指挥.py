@@ -37,7 +37,7 @@ def assignments(s,rows,bars=None):
         return f'{i+1} {a[:10]} {role[i]}'.replace('  ',' ')
     heal=('普陀','无量','佛门');assist=('灵月','地府');seal=('封五庄','方寸','天魔','盘丝','高速天宫','封天宫')
     magic=('龙宫','魔王','鬼谷','魔天宫','风雷天宫');phys=('力五庄','天策','力天宫','万兽','无名','力天魔')
-    ally_events=sorted([e for e in ours.get('events',[]) if e['r']<=r],key=lambda e:e['r'])
+    ally_events=list(ordered_events(dict(ours,rd=r,names=us,events=ours.get('events',[]))))
     q=[infer(s,i) for i in range(5)]
     events=list(ordered_events(s));recent=[e for e in events if e['r']>=r-1]
     seen=lambda label:any(e['k']=='特技' and e.get('side','敌')=='敌' and e.get('label')==label for e in recent)
@@ -327,6 +327,22 @@ def assignments(s,rows,bars=None):
     from 宠物分工 import assign_pets
     assign_pets(ours,ally_events,r,actions,fallen,low,bars,target,ctl,point,burst,check,
                 bool(reflect or shield or ctl in edge),down,protect_seen,s.get('logGap',0))
+    if rescue is not None and not check:
+        life=[e['k'] for e in ally_events if e['i']==rescue and r-1<=e['r']<=r and e['k'] in ('复活','倒地')]
+        if life[-2:]==['复活','倒地']:
+            case='起身后再次倒地'
+            goal=friend(rescue)+'起后又倒，先压守尸位，核尾速再拉'
+            why='先确认守尸者的出手顺序，救人与接血分开，不重复交九转'
+            if saver is not None and actions[saver]['tag']=='保护' and saver not in (prevent,reflector,reduction):
+                actions[saver].update(act='核尾速再救我'+str(rescue+1),alt='确认断魂已消失，能在守尸之后出手且有人接血再拉。')
+        elif saver is None:
+            helper=next((j for j,x in enumerate(actions) if x.get('petTarget')==rescue and x.get('petDrug')=='九转'),None)
+            if helper is not None:
+                goal=f'我{helper+1}宠核九转救我{rescue+1}，先查断魂和速度'
+                why='人物救援位暂不可用，先核宠主药格，下一手接血'
+            else:
+                goal=friend(rescue)+'倒地，未确认救援位，先保下一手'
+                why='未见可用治疗或可给药的宠物，先核出手和药格'
     if not check and not fallen and not low and not down:
         # 兼顾今年勇的控宠与任剑的反制处理。蛇影优先拔护航宠，法宠看保护再补。
         cleaners=[j for j,x in enumerate(actions) if x['pet'].startswith('蛇影清')]

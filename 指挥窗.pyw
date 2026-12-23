@@ -123,6 +123,7 @@ def orders():
     global voice_turn,cached_team
     r=s['rd']
     if not active or stale or 'schools' not in s or not following or voice_turn==(session,r):return
+    if voice and not can_announce(s,time.monotonic()-last_frame,following,active):return
     voice_turn=session,r
     if s.get('spoken')==r:return
     s['spoken']=r;s.pop('rescue',None)
@@ -207,9 +208,15 @@ def draw_allies():
     usable=[current_rage(s,j) if active and not stale else None for j in range(5)]
     shiftcount=sum(v is not None for v in usable)
     shifttext.set(('可用 '+str(shiftcount)+'/5' if s.get('barAnchors') else '定位中') if active else '上局读数')
+    bars=list(liveBars) if fresh and s.get('barAnchors') else None
+    if bars:
+        # 新战报已经改变了血线，不能继续用更早的满血条覆盖倒地。
+        for e in s.get('ours',{}).get('events',[]):
+            if e['r']==s['rd'] and e['k'] in ('伤害','回血','复活','倒地','拉起待核') and (e.get('ts') or 0)>=bar_stamp:
+                bars[e['i']]=None
     for j,item in enumerate(allycells):
         who=s.get('ours',{}).get('actors',{}).get(str(j),'待辨')
-        pct=liveBars[j] if fresh and s.get('barAnchors') else None
+        pct=bars[j] if bars else None
         txt=('满' if pct==100 else str(pct)+'%') if pct is not None else '—'
         item.config(text=who[:5]+' '+txt,fg=M if pct==None else '#ff948c' if pct<=35 else Y if pct<60 else G)
         if pct!=None and pct<=35:alerts.append(who[:5])
@@ -219,7 +226,7 @@ def draw_allies():
             if usable[j] is None:ragecells[j].config(text=f'旧 R{rd} · {v}',fg=M)
             else:ragecells[j].config(text=f'R{rd}   {v} 怒',fg=Y)
         else:ragecells[j].config(text='—',fg=M)
-    draw_team(liveBars if fresh and s.get('barAnchors') else None)
+    draw_team(bars)
 def paint():
     global cached_team
     cached_team=None
@@ -291,7 +298,7 @@ def paint():
     if known and not p["revive"]:
         ref=known[-1];detail.set(f"R{ref['r']} 对手反馈 {ref['values']['rage']} 怒 · 随后按实战续算    伤害 {p['damage']}   实回 {p['healing']}")
     if p['down']:
-        rfall=max(e['r'] for e in s['events'] if e['k']=='倒地' and e['i']==selected)
+        rfall=max(e['r'] for e in s['events'] if e['r']<=s['rd'] and e['i']==selected and (e['k']=='倒地' or (e['k']=='校准' and span(e['values'].get('hp'))==(0,0))))
         detail.set(f"R{rfall} 倒地 · 气血 0 · 怒气 0    等待起身证据    整场净扣 {p['net']}")
     if p['pendingRaise']:
         detail.set(f"R{p['pendingRaise']} 见复活药 · 等待实回或本人行动")
@@ -445,13 +452,84 @@ def compare_hits():
     left(button(z,'有树研读',lambda:os.startfile(LOG/'实战研究'/'有树研读.html'),True))
     left(button(z,'实战笔记',lambda:os.startfile(LOG/'实战研究'/'实战笔记.html'),True))
     left(button(z,'解说目录',lambda:os.startfile(LOG/'实战研究'/'赛事目录.csv')))
+def blood_history():
+    w=pop('血怒明细 · 按战报顺序结算')
+    slot=tk.IntVar(w,selected)
+    current=tk.BooleanVar(w,False)
+    auto=tk.BooleanVar(w,True)
+    header=bar(w);buttons=[]
+    subtitle=label(w,'',G,size=10,bold=True,anchor='w')
+    subtitle.pack(fill='x',padx=12,pady=3)
+    status=label(w,'',M,size=9,anchor='w',justify='left',wraplength=740)
+    status.pack(fill='x',padx=12)
+    wrap=bar(w)
+    style=ttk.Style(w)
+    style.configure('Blood.Treeview',background=C,fieldbackground=C,foreground=F,
+                    font=('Microsoft YaHei UI',9),rowheight=29,borderwidth=0)
+    style.map('Blood.Treeview',background=[('selected',H)],foreground=[('selected',F)])
+    grid=ttk.Treeview(wrap,columns=('round','action','hp','rage','why'),show='headings',
+                      height=12,style='Blood.Treeview',selectmode='browse')
+    for key,title,width in zip(grid['columns'],('回合','动作与数值','结算后气血','结算后怒气','依据'),(60,188,142,122,225)):
+        grid.heading(key,text=title,anchor='w');grid.column(key,width=width,anchor='w')
+    scroll=ttk.Scrollbar(wrap,command=grid.yview);scroll.pack(side='right',fill='y')
+    grid.config(yscrollcommand=scroll.set);grid.pack(fill='both',expand=True)
+    for tag,color in [('bad','#ff938c'),('up',G),('warn',Y),('normal',F)]:
+        grid.tag_configure(tag,foreground=color,background=D if tag=='up' else C)
+    cache=None
+    def refresh(force=False):
+        nonlocal cache
+        i=slot.get()
+        key=(session,s['rd'],s.get('partial'),s.get('logGap'),stale,tuple(s['names']),
+             tuple(s.get('actors',{}).items()),len(s.get('rageSamples',[])),repr(s['events']))
+        if not force and key==cache:return
+        cache=key
+        trail=[];q=infer(s,i,trace=trail);p=ledger(s)[0][i]
+        hp,rage=panel_estimate(s,i,p)
+        for j,b in enumerate(buttons):
+            b.config(text=f'{j+1} '+s['names'][j][:4],bg=G if j==i else D,fg=C if j==i else F)
+        loss,heal=p['rounds'].get(s['rd'],(0,0))
+        nick=s.get('actors',{}).get(str(i),'')
+        subtitle.config(text=f"R{s['rd']}  敌{i+1} {nick}    气血 {hp}    怒 {rage}    本轮伤 {loss}  回 {heal}  净扣 {loss-heal:+d}")
+        warnings=[]
+        if stale:warnings.append('画面过期')
+        if s.get('logGap'):warnings.append(f"截至 R{s['logGap']} 有漏报")
+        if s.get('partial'):warnings.append('战报不完整')
+        if p['pendingRaise']:warnings.append('待核起身')
+        if q['conflict']:warnings.append('血线冲突')
+        if q['weak_hp'] or q['weak_rage']:warnings.append('带 * 的数字需核实')
+        status.config(text='  ·  '.join(warnings+[q['source'],q['basis'],q['gear']]),fg=Y if warnings else M)
+        grid.delete(*grid.get_children())
+        for row in trail:
+            e=row['event'];k=e['k']
+            if current.get() and e['r']!=s['rd']:continue
+            name=e.get('label') or e.get('drug') or ''
+            value=e.get('v') or ''
+            if row['reason']=='受到减怒':value=e.get('reduce','')
+            tag='bad' if row['conflict'] or k in ('倒地','伤害') else 'up' if k in ('复活','回血') else 'warn' if k in ('拉起待核','特技') else 'normal'
+            grid.insert('',0,values=(f"R{e['r']}",f'{k} {name} {value}',fmt(row['hp']),fmt(row['rage']),row['reason']),tags=(tag,))
+        if not grid.get_children():grid.insert('','end',values=('','尚无可核对的变化','','','等待战报或校准'))
+        grid.yview_moveto(0)
+    def select_slot(j):
+        slot.set(j);refresh(True)
+    for j in range(5):buttons.append(left(button(header,'',lambda j=j:select_slot(j))))
+    for caption,var in [('仅本轮',current),('自动更新',auto)]:
+        left(tk.Checkbutton(header,text=caption,variable=var,bg=C,fg=F,selectcolor=D,activebackground=C,activeforeground=G,command=lambda:refresh(True)))
+    left(button(header,'刷新',lambda:refresh(True)))
+    label(w,'最新动作在上  ·  数字按当前已知证据重算  ·  取消自动更新可停留查看旧记录',M,size=9).pack(pady=4)
+    def tick():
+        if auto.get():refresh()
+        w.after(750,tick)
+    refresh();w.after(750,tick)
+    w.bind('<Escape>',lambda _:w.destroy())
+    return w
+
 def timeline():
     w=pop('本局记录 · 双方阵技与特技')
     t=tk.Text(w,bg=C,fg=F,width=75,height=19,wrap='word',font=('Microsoft YaHei UI',10));t.pack(padx=10,pady=6)
     joined=[(team,e,prefix) for team,prefix in [(s,'敌方  '),(s.get('ours'),'我方  ')] if team
             for e in ordered_events(dict(team,rd=s['rd'])) if e['k']!='校准' or e.get('note') not in ('自动先验','中途接入，高低界')]
     for team,e,prefix in sorted(joined,key=lambda a:(a[1]['r'],a[1].get('ts') or 0)):
-        line=prefix+describe(team,e)+('  · '+e.get('via','跨轮补记') if e.get('backfilled') else '')
+        line=prefix+describe(team,e)+('  · '+e.get('via','跨轮补记') if e.get('backfilled') or e.get('pairedName') else '')
         if e['k'] in ('阵技','特技'):line+='  '+elapsed(e,s['rd']).split(e['label'],1)[-1]
         t.insert('end',line+'\n')
     for q in s.get('reassignedMeds',[]):
@@ -609,6 +687,7 @@ def show_report(state):
         s['partial']=partial;paint()
 
 liveBars=[None]*5
+bar_stamp=0
 bar_time=0
 bar_key=None
 def replay_watch():
@@ -642,7 +721,7 @@ def healing_worker():
         if not (active and not stale and following and last_h and len(used_anchor)==5):continue
         try:
             gen=session;rd=s['rd'];hw=last_h;slots=used_anchor.copy()
-            pic=grab(hw);captured=time.time()
+            pic=grab(hw);captured=time.time();captured_mono=time.monotonic()
             if (gen,hw,rd)!=bound_gen:
                 last_shift=None;prior=[None]*5;portrait=None;bound_gen=(gen,hw,rd);guard=PoseGuard()
             if time.monotonic()-checked>.65:
@@ -656,7 +735,7 @@ def healing_worker():
                 confirmed=[b if b!=None and old!=None and abs(b-old)<=6 else None for b,old in zip(bars,prior)]
                 prior=bars
                 if time.monotonic()-sent>=.4:
-                    results.put(('bars',gen,rd,confirmed,time.monotonic(),captured,hw));sent=time.monotonic()
+                    results.put(('bars',gen,rd,confirmed,captured_mono,captured,hw));sent=time.monotonic()
                 # 只解析游戏画面中已展开的提示框，不记录按键。
                 tip=shift_read(pic,o,anchors,s['ours']['schools'])
                 if tip and last_shift==(rd,tip):results.put(('shift',gen,rd,tip,confirmed[tip[0]],captured,hw))
@@ -815,7 +894,7 @@ def apply(d,h):
     if s.get('recordBytes') and active:status+=f" · 录像 {s['recordBytes']//1024} KB"
     info.set(status)
 def poll():
-    global active,previous,auto_left,liveBars,bar_time,bar_key,last_frame,stale
+    global active,previous,auto_left,liveBars,bar_time,bar_key,last_frame,stale,bar_stamp
     deadline=time.monotonic()+.035
     try:
         while not results.empty() and time.monotonic()<deadline:
@@ -879,7 +958,8 @@ def poll():
                 s['recordBytes']=v[2]
                 if s.get('reportRound',0)<s['rd']-1:info.set('录像已增长 · 战报自动检查中' if auto_reopen else '战报落后 · 自动重开已关')
             elif v[0]=='bars' and active and s['rd']==v[2] and last_h==v[6]:
-                liveBars=v[3];bar_time=v[4];bar_key=(session,v[2],v[6]);draw_allies()
+                # 取帧后 OCR 可能阻塞，过期条只可用于历史核对。
+                liveBars=v[3];bar_time=v[4];bar_stamp=v[5];bar_key=(session,v[2],v[6]);draw_allies()
                 if any(b is not None for b in liveBars):
                     hist=s.setdefault('barHistory',[])
                     if not hist or hist[-1]['r']!=v[2] or hist[-1]['hpPct']!=liveBars:
@@ -944,22 +1024,20 @@ def poll():
                     if last_h!=v[5] or not v[3]:continue
                     if v[2]<s['rd']:
                         if v[2]<s.get('start',1):continue
-                        from 战报跟踪 import backfill
+                        from 战报跟踪 import backfill,close_gap
                         actions,mine=backfill(s,reader_state,friendly,v[3],v[2],v[7],v[6] in ('标题','双标题补尾'))
                         # 两个连续标题之间的完整上轮正文可以解除整轮缺失。局部补到的尾页保留缺失标志。
-                        if v[6]=='双标题补尾' and v[2] in s.get('missingRounds',[]) and (actions or mine):
-                            s['missingRounds'].remove(v[2])
-                            s['logGap']=max([s.get('overflowRound',0)]+s['missingRounds'])
-                            s['reportRound']=max(s.get('reportRound',0),v[2])
+                        recovered_gap=close_gap(s,v[2],v[6],actions,mine,v[3])
+                        if recovered_gap:
                             s.setdefault('reportTime',time.strftime('%H:%M:%S',time.localtime(v[7])))
                             show_report('标题')
                         write_report(v,actions,mine,[])
-                        if actions or mine:paint()
+                        if actions or mine or recovered_gap:paint()
                         continue
                     if s.get('reportSig')==v[4] and (s.get('reportRound')==v[2] or v[6]!='标题'):continue
                     s['reportSig']=v[4]
                     if s.pop('skipFirstLog',False) and v[6]!='标题':store();continue
-                    s.update(reportRound=v[2],lastReportTs=v[7],reportTime=time.strftime('%H:%M:%S',time.localtime(v[7])),partial=False)
+                    s.update(reportRound=v[2],lastReportTs=v[7],reportTime=time.strftime('%H:%M:%S',time.localtime(v[7])))
                     show_report(v[6])
                     # 标题上半屏已被剔除。同额伤害或同一种药跨回合重现，仍要计入。
                     if v[6]=='标题':
@@ -1229,7 +1307,8 @@ left(label(guide,'面板内 1–5 聚焦队员    0 全队    F2 精简',fg=M,si
 a=bar(tablewrap);left(label(a,'敌方阵容',F,bold=True));left(label(a,textvariable=stats,fg=G,size=9))
 mednote=sv('药待核 0')
 medbutton=button(a,'',timeline);medbutton.config(textvariable=mednote,fg=Y);medbutton.pack(side='right')
-label(a,'* 依据不全 · ≤ 参考上限 · 点行看本轮增怒',M,size=8).pack(side='right')
+button(a,'血怒明细',blood_history).pack(side='right',padx=4)
+label(a,'* 待核 · ≤ 上限',M,size=8).pack(side='right')
 table=bar(tablewrap);cells=[]
 for j,(name,width) in enumerate(zip(['站位  /  门派  /  昵称','本轮净扣','累计净扣','估算气血','估怒','余药格','宝宝','孩子','最近技能'],[21,8,8,14,10,7,5,5,12])):
     table.columnconfigure(j,weight=1)
@@ -1278,6 +1357,8 @@ def copy_calls():
     if not cached_team or stale or time.monotonic()-last_frame>=6 or not active or not following:
         info.set('当前没有可复制的实时口令');return
     draw_allies()
+    draw_allies()
+    if not cached_team:return
     text=team_text(s,cached_team[1],pin)
     if text:
         root.clipboard_clear();root.clipboard_append(text)
@@ -1326,6 +1407,7 @@ def heartbeat():
 def shortcut(e):
     if e.widget.winfo_toplevel()!=root or e.widget.winfo_class() in ('Entry','TEntry','TCombobox','Text') or e.state&0x0c:return
     if e.keysym=='F2':mini()
+    elif e.keysym=='F3':blood_history()
     elif e.keysym in ('0','1','2','3','4','5') and cached_team:
         focus_member(int(e.keysym)-1 if e.keysym!='0' else None)
     else:return

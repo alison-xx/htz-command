@@ -40,9 +40,18 @@ def observed_cost(e,school):
     return dict(e,v=price,uncertainCost='天魔' in school)
 MEDS='归魂露|驱魔丹|逍遥散|玉蟾丸|济生丸|长寿果|金创药|金疮药|小蓝|乾坤丹|灵心丸|聚元丹|九转还魂丹|还魂丹|血环|血还丹|九转回魂丹|佛光舍利子|佛光舍利|金香玉|五龙丹|还灵散|蛇胆酒|珍露酒|醉生梦死|女儿红|玉露酒|醉仙饮|醉仙露|[一-龥]{1,5}酒'
 FORMS='天覆阵|地载阵|风扬阵|云垂阵|龙飞阵|虎翼阵|鸟翔阵|蛇蟠阵|雷绝阵|天翻地覆'
+# 只在上一条效果结束且下一动作有明确起点时切分。保留“因此加怒”和复活附带回量。
+_NEXT_ACTION=re.compile(
+    r'(?:(?<=点气血)|(?<=点愤怒)|(?<=点伤害)|(?<=倒地了)|(?<=倒地)|(?<=死亡了)|(?<=被击倒)|(?<=复活了)|(?<=被救起)|(?<=被拉起)|(?<=站起来))'
+    r'(?=[,。]?(?:[^,。\[\]]{1,24}?(?:受到了?|遭受了?|倒地|被击倒|死亡了|被救起|被拉起|复活了|使用了|服用了|喝了一口|召唤了|召回了|施放了|发动了)))')
+
 def parse(t,aliases,rd,confirm=()):
     """角色只按唯一后缀匹配，治疗目标与消耗主体单独判断。"""
     t=unicodedata.normalize('NFKC',t).replace(' ','').replace('【','[').replace('】',']')
+    if re.search('复活|拉起|救起|倒地|死亡|击倒|站起来|使用了|召唤了|施放了|发动了|喝了一口',t):
+        chunks=_NEXT_ACTION.split(t)
+        if len(chunks)>1:
+            return [e for chunk in chunks if chunk for e in parse(chunk.lstrip(',。'),aliases,rd,confirm)]
     lookup={}
     for name,idx in aliases.items():
         n=norm(name)

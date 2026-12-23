@@ -65,6 +65,15 @@ def tail_lines(text,rd,previous):
         if previous[-n:]==lines[:n] and len(lines)>n:return lines
     return []
 
+def enqueue(queue,seq,ctx,pic,stamp,sig):
+    # 相同战报的心跳不挤掉未读页，保留最早采集时间。
+    try:last=queue[-1]
+    except IndexError:last=None
+    if last and last[1]==ctx and last[4]==sig:
+        return seq
+    queue.append((seq+1,ctx,pic,stamp,sig))
+    return seq+1
+
 def follow(context,submit,alive,log_error,settings):
     from 战报恢复 import Watch,reopen
     from 战况识别 import grab
@@ -82,12 +91,12 @@ def follow(context,submit,alive,log_error,settings):
                 pic=grab(ctx[1]);stamp=time.time();sig=fingerprint(pic)
                 if context()!=ctx:continue
                 if (ctx,sig)==prev and stamp-tick<.65:continue
-                prev=(ctx,sig);tick=stamp;seq+=1
-                queue.append((seq,ctx,pic,stamp,sig))
+                prev=(ctx,sig);tick=stamp
+                seq=enqueue(queue,seq,ctx,pic,stamp,sig)
             except Exception:
                 log_error();time.sleep(1)
     threading.Thread(target=capture,daemon=True).start()
-    bound=last=semantic=state=None;heartbeat=0;seq=0;history={}
+    bound=last=semantic=state=None;heartbeat=0;seq=0;history={};sent_full=set()
     while alive():
         if not queue:time.sleep(.035);continue
         try:
@@ -96,7 +105,7 @@ def follow(context,submit,alive,log_error,settings):
             current=context()
             if current not in (ctx,(gen,hw,rd+1)):continue
             if bound!=(gen,hw):
-                history={};bound=(gen,hw);watch=Watch();last=None
+                history={};sent_full.clear();bound=(gen,hw);watch=Watch();last=None;old=seq-1
             if old and seq>old+1:submit(('overflow',gen,rd,seq-old-1,hw))
             if sig is None:
                 state='未展开';semantic=None;last=None
@@ -113,8 +122,9 @@ def follow(context,submit,alive,log_error,settings):
                 state=kind;semantic=content_key(kind,lines)
                 if kind=='标题':
                     tail=tail_lines(text,rd,history.get(rd-1,[]))
-                    if tail and history.get(rd-1)!=tail:
-                        full=len(list(MARK.finditer(text)))>=2
+                    full=len(list(MARK.finditer(text)))>=2
+                    if tail and (history.get(rd-1)!=tail or (full and rd-1 not in sent_full)):
+                        if full:sent_full.add(rd-1)
                         submit(('log',gen,rd-1,tail,sig,hw,'双标题补尾' if full else '补尾',captured))
                         history[rd-1]=tail
                 if lines and kind in ('标题','内容'):
@@ -144,6 +154,28 @@ def follow(context,submit,alive,log_error,settings):
             bound=None
             time.sleep(1)
 
+
+def close_gap(state,rd,kind,hits,mine,lines):
+    # 两个连续标题之间的正文有可能已记过，重读无新增并不等于没有战报。
+    if kind!='双标题补尾' or rd not in state.get('missingRounds',[]) or not lines:return False
+    if not (hits or mine):
+        # 同回合有其他动作不足以说明本页可读，必须能与原记账动作对上。
+        from 自动跟读 import Match,paired_lines,action_key
+        from 自动战术 import norm
+        teams=(state,state.get('ours') or {})
+        readers=(Match(),Match())
+        for m,team in zip(readers,teams):
+            for j,name in team.get('actors',{}).items():
+                key=norm(name)
+                if len(key)>=2:m.aliases[key]=int(j) if key not in m.aliases else -1
+        parsed=paired_lines(*readers,lines,rd,{})
+        if not any({action_key(e) for e in batch} &
+                   {action_key(e) for e in team.get('events',[]) if e['r']==rd and e.get('note','').startswith('战况自动')}
+                   for team,batch in zip(teams,parsed[:2])):return False
+    state['missingRounds']=[n for n in state['missingRounds'] if n!=rd]
+    state['logGap']=max([state.get('overflowRound',0)]+state['missingRounds'])
+    state['reportRound']=max(state.get('reportRound',0),rd)
+    return True
 
 def backfill(state,enemy,ours,lines,rd,stamp,titled=False):
     # 延迟尾页不允许用本轮新宠物倒推旧主。只用人物名，隔离起身和宠物归属状态。

@@ -42,10 +42,10 @@ def ordered_events(s):
             prior=recent.get(i)
             if prior is not None:
                 z=ordered[prior]
-                if z['r']==r and z['k']=='回血' and e.get('ts') and z.get('ts') and 0<=e['ts']-z['ts']<=2.5:
+                if z['r']==r and z['k']=='回血' and '飘字' in z.get('note','') and e.get('ts') and z.get('ts') and 0<=e['ts']-z['ts']<=2.5:
                     ordered[n]=dict(e,k='复活',v=z['v'],label=e.get('label') or e.get('drug','拉起'),note='起身实回·先读到飘字')
                     ordered[prior]=dict(z,k='已合并')
-        if k in ('回血','倒地','复活','伤害','拉起待核'):recent[i]=n
+        if k in ('回血','倒地','复活','伤害','拉起待核','校准','本人行动','出宠','特技'):recent[i]=n
     # 同人同轮，枯木后紧邻的战报回怒替换技能先验。另一笔受击、技能或酒打断关联。
     rises={}
     for n,e in enumerate(ordered):
@@ -70,6 +70,19 @@ def ordered_events(s):
         elif i in pending and (k in ('出宠','流派线索','本人行动') or (k=='特技' and e.get('side')=='敌')):
             idx=pending.pop(i);z=ordered[idx]
             ordered[idx]=dict(z,k='复活',v='',label=z.get('drug','拉起')+'·推定',note='后续本人行动·未见实回')
+    # 先见无回量复活再读到同一动作的绿字时，在原位置补数。
+    # 中间发生受击、用药或加减怒时，后面的治疗必须独立结算。
+    waiting={}
+    for j,e in enumerate(ordered):
+        i=e['i'];k=e['k']
+        if k in ('已合并','爪印'):continue
+        at=waiting.pop(i,None)
+        if at is not None and k=='回血' and span(e.get('v')) and span(e['v'])[0]>0:
+            up=ordered[at]
+            if up['r']==e['r'] and (not up.get('ts') or not e.get('ts') or 0<=e['ts']-up['ts']<=5):
+                ordered[at]=dict(up,v=e['v'],note='起身实回·'+e.get('note',''))
+                ordered[j]=dict(e,k='已合并')
+        if k=='复活' and not e.get('v'):waiting[i]=j
     for e in ordered:
         i=e['i'];k=e['k'];r=e['r']
         if k=='已合并':continue
@@ -78,16 +91,19 @@ def ordered_events(s):
             prev=watch[i]
             e=dict(e,label=e.get('label') or prev.get('label') or prev.get('drug','拉起'),riseRage=e.get('riseRage') or prev.get('riseRage'))
         if k=='倒地':down.add(i);watch.pop(i,None)
-        if k=='拉起待核' or (k=='复活' and not e.get('v')):watch[i]=e
+        if k=='拉起待核':watch[i]=e
         if k=='回血' and span(e.get('v','')) and span(e['v'])[0]>0:
             x=watch.get(i)
             if i in down or (x and x['r']==r and (not x.get('ts') or not e.get('ts') or e['ts']-x['ts']<=5)):
                 e=dict(e,k='复活',riseRage=(x or {}).get('riseRage'),label=(x or {}).get('drug') or (x or {}).get('label','拉起'),note='起身实回·'+e.get('note',''));k='复活'
         if k=='复活':
             down.discard(i)
-            if e.get('v'):watch.pop(i,None)
+            watch.pop(i,None)
         if k=='伤害':watch.pop(i,None)
-        if k=='校准' and span(e['values'].get('hp','')) and span(e['values']['hp'])[0]>0:down.discard(i);watch.pop(i,None)
+        if k=='校准' and 'hp' in e['values'] and e.get('note') not in ('自动先验','中途接入，高低界'):
+            watch.pop(i,None)
+            if span(e['values']['hp'])==(0,0):down.add(i)
+            else:down.discard(i)
         yield e
 def ledger(s):
     rows=[dict(hp=None,cap=None,rage=None,med=None,pet=None,kid=None,used=[0,0,0],last=None,tag='',paw=None,net=0,turn=0,received=0,rounds={},down=False,packs={},damage=0,healing=0,revive=None,pendingRaise=None,lifeNet=0,riseHp=None,riseBy='') for _ in range(5)]
@@ -110,7 +126,9 @@ def ledger(s):
             for key,val in e['values'].items():
                 p[key]=span(val)
                 if key in ['pet','kid','med']:p['used'][['med','pet','kid'].index(key)]=0
-            if 'hp' in e['values'] and p['hp'] and p['hp'][0]>0:p.update(down=False,pendingRaise=None)
+            if 'hp' in e['values'] and e.get('note') not in ('自动先验','中途接入，高低界'):
+                p.update(down=p['hp']==(0,0),pendingRaise=None)
+                if p['down']:p['rage']=(0,0)
             if 'med' in e['values']:p['packs'].clear()
             if 'pet' in e['values']:p['paw']=None
         elif k=='伤害':
