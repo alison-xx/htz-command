@@ -2,7 +2,7 @@
 from copy import deepcopy
 import tkinter as tk
 from tkinter import ttk
-from 战术账本 import ledger, ordered_events, describe, fmt
+from 战术账本 import ledger, ordered_events, describe, fmt, missed
 from 面板估算 import panel_estimate
 from 分位指挥 import assignments, roles
 from 运行保障 import decode
@@ -24,9 +24,11 @@ def at_round(source, rd):
     for key in ('shift','calls','positionCalls','firstPositionCalls','yyRounds','portrait'):
         state[key] = {k:v for k,v in state.get(key,{}).items() if int(k)<=rd}
     if rd < source['rd']:
-        gap = state.get('logGap',0)
-        state['logGap'] = max([n for n in state.get('missingRounds',[]) if n<=rd]+[gap if gap<=rd else 0])
-        state['partial'] = rd in state.get('missingRounds',[]) or (gap>rd and not state.get('missingRounds'))
+        holes = missed(state)
+        state['missingRounds'] = sorted(n for n in holes if n<=rd)
+        state['logGap'] = max(state['missingRounds'],default=0)
+        state['partial'] = rd in holes
+        for key in ('overflowRounds','overflowRound'):state.pop(key,None)
     return state
 
 

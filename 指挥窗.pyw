@@ -6,7 +6,7 @@ from 血怒校验 import samples,allied_max
 from 姿态识别 import PoseGuard
 from 战报跟踪 import follow,JumpGuard
 from 战报回看 import Catchup
-from 运行保障 import Journal, Supervisor, can_announce, fresh_voice
+from 运行保障 import Journal, Supervisor, Undo, BattleGate, can_announce, fresh_voice
 from 复盘中心 import replay
 catchup=Catchup()
 from 我方读数 import team_bars,shift_read,allied_layout,LayoutVotes,portrait_rage
@@ -63,7 +63,7 @@ journal=Journal(FILE)
 s=journal.load(initial)
 last_frame=0
 stale=False
-selected=0;history=[];listwin=None;pending=[];seen={};last_rd=0;bound=None;previous=None;active=False;frozen=False
+selected=0;history=Undo();gate=BattleGate();listwin=None;pending=[];seen={};last_rd=0;bound=None;previous=None;active=False;frozen=False
 voice=False;following=True;running=True;vqueue=queue.Queue();results=queue.Queue();chosen=0;session=0
 def speaker():
     import pythoncom,win32com.client
@@ -191,12 +191,9 @@ def opening(names):
     if '天宫' in names:checks.append('天宫先看出手，再判流派')
     if sum(x in ('龙宫','魔王') for x in names)>=2:checks.insert(0,'对面有双法门派，提前分好接防顺序')
     return '。'.join(checks[:2]) or '先报一速和尾速，确认首发宠'
-def snapshot():
-    history.append(copy.deepcopy(s))
-    if len(history)>150:history.pop(0)
 def add(k,i=None,r=None,**kwargs):
     e=dict(i=selected if i is None else i,k=k,r=r or s['rd'],**kwargs)
-    snapshot();s['events'].append(e);paint();info.set(describe(s,e))
+    s['events'].append(e);history.add(s,e);paint();info.set(describe(s,e))
 def choose(n):
     global selected
     selected=n;paint()
@@ -313,17 +310,17 @@ def paint():
     mednote.set('药待核 '+str(len(s.get('unassignedMeds',[]))))
     note.set(f"{selected+1} {s['names'][selected]}");counter.set('未归属 '+str(len(pending)));store();handoff()
 def undo():
-    global s,previous
-    if history:
-        rd=s['rd'];s=history.pop();s['rd']=rd;previous=None;paint();info.set('已撤销上一笔')
+    e=history.pop()
+    if e is None:info.set('没有可撤销的手填记录 · 自动读到的动作不受影响');return
+    paint();info.set('已撤销手填 '+(describe(s,e) if e else '设置'))
 def reset(auto=False):
-    global s,history,last_rd,previous,session,frozen,reader_state,voice_turn,used_anchor,friendly
+    global s,last_rd,previous,session,frozen,reader_state,voice_turn,used_anchor,friendly
     if not auto and not messagebox.askyesno('新开一局','存档当前记录，开始新对局？',parent=root):return
     if s['events'] or s['names']!=initial()['names']:
         (LOG/datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f.json')).write_text(json.dumps(s,ensure_ascii=False,indent=1),encoding='utf8')
     reader_state=Match();friendly=Match();voice_turn=None;used_anchor=[]
     previous_report=s.get('reportSig')
-    history.clear();s=initial()
+    history.clear();gate.__init__();s=initial()
     if previous_report is not None:s['reportSig']=previous_report
     last_rd=0;previous=None;session+=1;frozen=False;pending.clear();seen.clear();paint();info.set('上一局已存档')
 def alter(n):
@@ -374,8 +371,11 @@ def calibrate():
             if span(rate.get()) and span(rate.get())[1]>500:raise ValueError('系数过大')
             cap=span(vals.get('cap','')) if 'cap' in vals else row['cap'];hp=span(vals['hp']) if 'hp' in vals else row['hp']
             if cap and hp and hp[1]>cap[1]:raise ValueError('气血超过上限')
-            snapshot();s['names'][i]=name.get().strip()[:6] or str(i+1)+'号';s['rate']=rate.get().strip();s['same']=False
-            if vals:s['events'].append(dict(k='校准',values=vals,i=i,r=s['rd']))
+            before=dict(names={i:s['names'][i]},rate=s['rate'],same=s['same'])
+            s['names'][i]=name.get().strip()[:6] or str(i+1)+'号';s['rate']=rate.get().strip();s['same']=False
+            e=dict(k='校准',values=vals,i=i,r=s['rd']) if vals else None
+            if e:s['events'].append(e)
+            history.add(s,e,**before)
             paint();w.destroy()
         except ValueError as e:messagebox.showerror('核对',str(e),parent=w)
     left(button(bar(w),'保存到本局',ok,True))
@@ -829,6 +829,8 @@ def apply(d,h):
     last_h=h;rd=d['round'];old=previous;previous=d
     if not old or rd!=old['round']:
         info.set(f'正在复核第 {rd} 回合 · 窗口 {h}');return
+    if 'schools' in s and gate.observe(rd,s['rd'],s['schools'],[x[2] for x in d['slots']],time.monotonic(),not last_rd):
+        reset(True);info.set('阵容和回合都已变化，上局已存档，从当前回合接着记')
     if last_rd and rd<last_rd and rd!=1:
         active=False;paint()
         info.set('回合倒退，暂停同步，请核对是否新局');return
@@ -884,7 +886,7 @@ def apply(d,h):
             if p['pet'] and v>p['pet'][1] and p['paw']:continue
             if p['pet'] and v==p['pet'][0]==p['pet'][1] and p['paw']==rd:continue
             updates.append(dict(k='爪印',r=rd,i=j,v=str(v),note='双帧'))
-        if updates:snapshot();s['events'].extend(updates);paint()
+        if updates:s['events'].extend(updates);paint()
         autotext.set('五人对战 · R'+str(rd))
         status=f'已连接 {server.get()} · 自动记账'
     if 'schools' in s and (d.get('anchored') or slots):
@@ -904,7 +906,7 @@ def poll():
                 if v[1]==session:info.set(v[2])
                 continue
             if v[0]=='error':
-                server.set('未连接');logstate.set('画面不可读')
+                gate.wait(time.monotonic());server.set('未连接');logstate.set('画面不可读')
                 info.set(v[1]);was=active;active=False;previous=None
                 if was or recent.get().startswith("角色"):paint()
                 continue
@@ -923,8 +925,8 @@ def poll():
                 info.set('回合数字跳变，暂缓记账 · 等待确认')
             elif v[0]=='overflow' and last_h==v[4] and active:
                 s['reportDropped']=s.get('reportDropped',0)+v[3]
-                s['overflowRound']=max(s.get('overflowRound',0),v[2])
-                s['logGap']=max(s.get('logGap',0),v[2]);s['partial']=True
+                s['overflowRounds']=sorted({*s.get('overflowRounds',[]),*range(max(s.get('start',1),v[5]),v[2]+1)})
+                s['logGap']=last_gap(s);s['partial']=True
                 paint()
             elif v[0]=='recovery' and report_context()==(v[1],v[4],v[2]):
                 logstate.set('战报 · '+v[3])
@@ -941,11 +943,11 @@ def poll():
                     event=dict(i=idx,r=v[2],ts=round(time.time(),2),note='姿态双帧确认')
                     if kind=='倒地':event.update(k=kind)
                     else:event.update(k='复活',v='',label='起身方式未知')
-                    snapshot();s['events'].append(event);paint()
+                    s['events'].append(event);paint()
             elif v[0]=='child' and active and v[2]==s['rd'] and 'schools' in s:
                 idx,role=v[3:5]
                 if not any(e['i']==idx and e['k']=='孩子' for e in s['events']):
-                    snapshot();s['events'].append(dict(k='孩子',r=v[2],i=idx,label=role,note='155门派卡双帧 · 首次看见'))
+                    s['events'].append(dict(k='孩子',r=v[2],i=idx,label=role,note='155门派卡双帧 · 首次看见'))
                     paint()
             elif v[0]=='layout' and active and v[-1]==last_h and 'ours' in s and not s.get('barAnchors'):
                 s['barAnchors']=v[2];s['ours']['schools']=v[3];paint()
@@ -985,6 +987,7 @@ def poll():
                 if band<3 and band not in warned:
                     speak('自动战斗还剩%d回合，请检查是否需要续自动，保持跟队。'%n);warned.add(band)
             elif v[0]=='wait':
+                gate.wait(time.monotonic())
                 if active and 'schools' in s:s['lastActive']=time.strftime('%H:%M:%S')
                 info.set('已连接 '+server.get()+' · 等待进入战斗');active=False;previous=None
                 if logstate.get()!='等待战斗':logstate.set('等待战斗');paint()
@@ -1059,7 +1062,7 @@ def poll():
                     for event in actions:
                         if event.get('role') and s['schools'][event['i']]=='五庄':s['names'][event['i']]=event['role']
                     for event in actions+mine:event.setdefault('ts',round(v[7] if v[0]=='log' else time.time(),2))
-                    snapshot();s['events'].extend(actions)
+                    s['events'].extend(actions)
                     if mine:s['ours']['events'].extend(mine)
                     paint()
                 for l in unknown:

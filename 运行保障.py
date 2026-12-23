@@ -4,7 +4,10 @@ import os
 from pathlib import Path
 import threading
 import time
+from collections import Counter
 from datetime import datetime
+
+from 战术账本 import recent_gap
 
 
 def decode(raw):
@@ -144,9 +147,65 @@ class Supervisor:
         worker.start()
 
 
+class Undo:
+    """只登记手填的记录。撤销不回滚读屏期间自动记下的动作。"""
+    def __init__(self, limit=150):
+        self.steps = []
+        self.limit = limit
+
+    def clear(self):
+        self.steps.clear()
+
+    def add(self, state, event=None, **before):
+        # before 是手工改动之前的原值，names 以 {号位:原名} 表示。
+        self.steps.append((state, event, before))
+        del self.steps[:-self.limit]
+
+    def pop(self):
+        while self.steps:
+            state, event, before = self.steps.pop()
+            done = bool(before)
+            for i, name in before.pop('names', {}).items():state['names'][i] = name
+            state.update(before)
+            if event is not None:
+                at = next((n for n, e in enumerate(state['events']) if e is event), None)
+                if at is not None:
+                    del state['events'][at]
+                    done = True
+            if done:return event or {}
+        return None
+
+
+class BattleGate:
+    """没看到第 1 回合时判断是否换了对局。回合倒退、离场和阵容变化都成立才自动新开。"""
+    IDLE = 15
+    def __init__(self):
+        self.since = None
+        self.idle = self.count = 0
+
+    def wait(self, now):
+        if self.since is None:self.since = now
+        self.count = 0
+
+    def observe(self, rd, saved_rd, saved, seen, now, restarted=False):
+        if rd >= saved_rd:
+            self.__init__()
+            return False
+        if self.since is not None:
+            self.idle = max(self.idle, now-self.since)
+            self.since = None
+        if len(seen) != 5:return False
+        known = Counter(n for n in seen if n != '待辨')
+        before = Counter(n for n in saved or [] if n != '待辨')
+        # 至少两个门派对不上，单个门派认错不算换场。
+        changed = sum(known.values()) == sum(before.values()) == 5 and sum((before-known).values()) >= 2
+        self.count = self.count+1 if changed and 1 < rd <= 5 else 0
+        return self.count >= 3 and (restarted or self.idle >= self.IDLE)
+
+
 def can_announce(s, age, following, active):
     return (active and following and 'schools' in s and age < 6
-            and not s.get('partial') and not s.get('logGap')
+            and not s.get('partial') and not recent_gap(s)
             and (s['rd']==1 or s.get('reportRound',0)>=s['rd']-1))
 
 
